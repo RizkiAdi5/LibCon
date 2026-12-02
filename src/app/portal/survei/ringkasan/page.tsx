@@ -15,7 +15,7 @@ export default async function RingkasanPage({ searchParams }: { searchParams: Pr
   const check = await checkSubmission(survey);
   const sent = survey.mode === "submitted";
   const editable = survey.mode === "editable" || survey.mode === "revision";
-  const problems = check.blocks.length + check.missingEvidence.length;
+  const problems = check.blocks.length + check.missingEvidence.length + check.invalidEvidence.length;
   const codeOf = new Map(survey.definition.sections.flatMap((s) => s.questions).map((q) => [q.id, q]));
 
   return (
@@ -49,6 +49,14 @@ export default async function RingkasanPage({ searchParams }: { searchParams: Pr
                   Bagian {s.title}
                 </Link>
                 : link bukti dukung wajib diisi
+              </li>
+            ))}
+            {check.invalidEvidence.map((e) => (
+              <li key={e.anchor}>
+                <Link href={`/portal/survei#${e.anchor}`} className="underline">
+                  {e.label}
+                </Link>
+                : link bukti dukung harus link Google Drive
               </li>
             ))}
           </ul>

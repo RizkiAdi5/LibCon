@@ -22,7 +22,7 @@ export function PeriodForm({ initial, opensAtLocked }: { initial?: Record<string
 
   return (
     // key: React 19 me-reset form setelah action — remount supaya isian terakhir tetap tampil saat ada error
-    <form key={JSON.stringify(state.values ?? {})} action={formAction} className="grid max-w-3xl gap-4 md:grid-cols-2">
+    <form key={JSON.stringify(state.values ?? {})} action={formAction} className="grid gap-4 md:grid-cols-2">
       {v.id && <input type="hidden" name="id" value={v.id} />}
       {field("name", "Nama periode", <Input id="name" name="name" defaultValue={v.name} maxLength={200} required />)}
       {field("year", "Tahun", <Input id="year" name="year" type="number" defaultValue={v.year} required />)}

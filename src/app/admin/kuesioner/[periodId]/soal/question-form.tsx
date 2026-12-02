@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState, type ReactNode } from "react";
+import { Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,6 +36,22 @@ const YES_NO_OPTIONS = [
 ];
 const initialState: QuestionFormState = {};
 const selectClass = "h-9 w-full rounded-md border bg-transparent px-2 text-sm";
+const chipClass =
+  "inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted has-[:checked]:border-brand has-[:checked]:bg-brand/5 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-70";
+const textareaClass ="min-h-20 w-full rounded-md border bg-card p-2 text-sm";
+
+/** Judul kartu bernomor: form dibagi tiga langkah supaya urutan pengisian jelas. */
+function CardTitle({ step, title, hint }: { step: number; title: string; hint: string }) {
+  return (
+    <div className="flex items-start gap-3">
+      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-semibold text-white">{step}</span>
+      <div>
+        <h2 className="font-semibold">{title}</h2>
+        <p className="text-xs text-muted-foreground">{hint}</p>
+      </div>
+    </div>
+  );
+}
 const num = (v: string) => (v.trim() === "" || Number.isNaN(Number(v)) ? null : Number(v));
 
 export function QuestionForm({
@@ -62,11 +79,12 @@ export function QuestionForm({
   const locked = published; // FR-06.10: struktur terkunci, hanya teks bantuan
   const err = (path: string) => state.fieldErrors?.[path];
 
-  function field(path: string, label: string, input: ReactNode) {
+  function field(path: string, label: string, input: ReactNode, hint?: string) {
     return (
-      <div className="space-y-1">
+      <div className="space-y-1.5">
         <Label htmlFor={path}>{label}</Label>
         {input}
+        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
         {err(path) && <p className="text-sm text-destructive">{err(path)}</p>}
       </div>
     );
@@ -101,67 +119,82 @@ export function QuestionForm({
   const setColumns = (next: TableColumn[]) => setConfig({ columns: next });
 
   return (
-    <form action={formAction} className="box space-y-4 p-5">
+    <form action={formAction} className="space-y-4">
       <input type="hidden" name="periodId" value={periodId} />
       {questionId && <input type="hidden" name="questionId" value={questionId} />}
       <input type="hidden" name="payload" value={JSON.stringify(q)} />
-      {locked && <p className="text-sm text-amber-700">Kuesioner sudah terbit: struktur soal terkunci, hanya teks bantuan yang bisa diubah.</p>}
-
-      {field(
-        "sectionId",
-        "Bagian",
-        <select id="sectionId" className={selectClass} disabled={locked} value={q.sectionId} onChange={(e) => set({ sectionId: e.target.value })}>
-          {sections.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.title}
-            </option>
-          ))}
-        </select>,
-      )}
-      {field(
-        "label",
-        "Teks soal",
-        <textarea
-          id="label"
-          className="min-h-16 w-full rounded-md border p-2 text-sm"
-          disabled={locked}
-          value={q.label}
-          onChange={(e) => set({ label: e.target.value, ...(codeTouched ? {} : { code: uniqueCode(slugifyCode(e.target.value), takenCodes) }) })}
-        />,
-      )}
-      {field(
-        "code",
-        "Kode variabel (dipakai di aturan & rumus, terkunci setelah terbit)",
-        <Input
-          id="code"
-          className="font-mono"
-          disabled={locked}
-          value={q.code}
-          onChange={(e) => {
-            setCodeTouched(true);
-            set({ code: e.target.value });
-          }}
-        />,
-      )}
-      {field(
-        "helpText",
-        "Teks bantuan",
-        <textarea id="helpText" className="min-h-12 w-full rounded-md border p-2 text-sm" value={q.helpText} onChange={(e) => set({ helpText: e.target.value })} />,
-      )}
-      {field(
-        "type",
-        "Tipe jawaban",
-        <select id="type" className={selectClass} disabled={locked} value={q.type} onChange={(e) => changeType(e.target.value as BuilderQuestionType)}>
-          {BUILDER_QUESTION_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {QUESTION_TYPE_LABEL[t]}
-            </option>
-          ))}
-        </select>,
+      {locked && (
+        <p className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
+          Kuesioner sudah terbit: struktur soal terkunci, hanya teks bantuan yang bisa diubah.
+        </p>
       )}
 
-      <fieldset className="grid gap-3 rounded-md border p-3 md:grid-cols-3">
-        <legend className="px-1 text-sm">Pengaturan {QUESTION_TYPE_LABEL[q.type]}</legend>
+      <section className="box space-y-4">
+        <CardTitle step={1} title="Isi soal" hint="Teks yang dibaca peserta dan jenis jawabannya." />
+        <div className="grid gap-4 md:grid-cols-2">
+          {field(
+            "sectionId",
+            "Bagian",
+            <select id="sectionId" className={selectClass} disabled={locked} value={q.sectionId} onChange={(e) => set({ sectionId: e.target.value })}>
+              {sections.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title}
+                </option>
+              ))}
+            </select>,
+          )}
+          {field(
+            "type",
+            "Tipe jawaban",
+            <select id="type" className={selectClass} disabled={locked} value={q.type} onChange={(e) => changeType(e.target.value as BuilderQuestionType)}>
+              {BUILDER_QUESTION_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {QUESTION_TYPE_LABEL[t]}
+                </option>
+              ))}
+            </select>,
+          )}
+        </div>
+        {field(
+          "label",
+          "Teks soal",
+          <textarea
+            id="label"
+            className={textareaClass}
+            disabled={locked}
+            placeholder="mis. Jumlah eksemplar buku cetak"
+            value={q.label}
+            onChange={(e) => set({ label: e.target.value, ...(codeTouched ? {} : { code: uniqueCode(slugifyCode(e.target.value), takenCodes) }) })}
+          />,
+        )}
+        {field(
+          "code",
+          "Kode variabel",
+          <Input
+            id="code"
+            className="font-mono"
+            disabled={locked}
+            value={q.code}
+            onChange={(e) => {
+              setCodeTouched(true);
+              set({ code: e.target.value });
+            }}
+          />,
+          "Dibuat otomatis dari teks soal. Dipakai di aturan & rumus skor, terkunci setelah kuesioner terbit.",
+        )}
+        {field(
+          "helpText",
+          "Teks bantuan",
+          <textarea id="helpText" className={textareaClass} placeholder="Opsional — penjelasan singkat untuk peserta" value={q.helpText} onChange={(e) => set({ helpText: e.target.value })} />,
+        )}
+      </section>
+
+      <fieldset className="box grid gap-4 md:grid-cols-3">
+        <legend className="sr-only">Pengaturan {QUESTION_TYPE_LABEL[q.type]}</legend>
+        <div className="md:col-span-3">
+          <CardTitle step={2} title={`Pengaturan ${QUESTION_TYPE_LABEL[q.type]}`} hint="Batas nilai dan pilihan jawaban." />
+        </div>
         {q.type === "INTEGER" && (
           <>
             {numberInput("min", "Min.", "1")}
@@ -178,8 +211,7 @@ export function QuestionForm({
           </>
         )}
         {q.type === "CURRENCY" && numberInput("min", "Min. (Rp)", "1")}
-        {q.type === "PERCENT" && <p className="text-sm text-muted-foreground">Nilai 0–100.</p>}
-        {(q.type === "SHORT_TEXT" || q.type === "LONG_TEXT") && numberInput("maxLength", "Panjang maks. (karakter)", "1")}
+        {q.type === "PERCENT" && <p className="text-sm text-muted-foreground md:col-span-3">Nilai 0–100, tidak perlu pengaturan tambahan.</p>}        {(q.type === "SHORT_TEXT" || q.type === "LONG_TEXT") && numberInput("maxLength", "Panjang maks. (karakter)", "1")}
         {q.type === "MULTI_CHOICE" && (
           <>
             {numberInput("minSelect", "Min. pilihan", "1")}
@@ -214,7 +246,7 @@ export function QuestionForm({
             {numberInput("minRows", "Min. baris", "1")}
             {numberInput("maxRows", "Maks. baris", "1")}
             <div className="space-y-2 md:col-span-3">
-              <p className="text-sm">Kolom tabel</p>
+              <p className="text-sm font-medium">Kolom tabel</p>
               {columns.map((c, i) => (
                 <div key={i} className="flex gap-2">
                   <Input
@@ -245,7 +277,7 @@ export function QuestionForm({
               {err("config.columns") && <p className="text-sm text-destructive">{err("config.columns")}</p>}
               {!locked && (
                 <Button type="button" variant="outline" size="sm" onClick={() => setColumns([...columns, { label: "", type: "TEXT" }])}>
-                  + Kolom
+                  Tambah kolom
                 </Button>
               )}
             </div>
@@ -253,7 +285,7 @@ export function QuestionForm({
         )}
         {CHOICE_TYPES.includes(q.type) && (
           <div className="space-y-2 md:col-span-3">
-            <p className="text-sm">Opsi jawaban + nilai skor (FR-06.07)</p>
+            <p className="text-sm font-medium">Opsi jawaban & nilai skor</p>
             {q.options.map((o, i) => (
               <div key={i} className="flex gap-2">
                 <Input
@@ -282,46 +314,59 @@ export function QuestionForm({
             {err("options") && <p className="text-sm text-destructive">{err("options")}</p>}
             {!locked && q.type !== "YES_NO" && (
               <Button type="button" variant="outline" size="sm" onClick={() => set({ options: [...q.options, { label: "", scoreValue: null }] })}>
-                + Opsi
+                Tambah opsi
               </Button>
             )}
           </div>
         )}
       </fieldset>
 
-      <fieldset className="space-y-1 text-sm">
-        <legend>Berlaku untuk jenis (kosong = semua jenis)</legend>
-        {institutionTypes.map((t) => (
-          <label key={t.id} className="mr-4 inline-flex items-center gap-1">
-            <input
-              type="checkbox"
-              disabled={locked}
-              checked={q.institutionTypeIds.includes(t.id)}
-              onChange={(e) =>
-                set({ institutionTypeIds: e.target.checked ? [...q.institutionTypeIds, t.id] : q.institutionTypeIds.filter((x) => x !== t.id) })
-              }
-            />
-            {t.name}
+      <section className="box space-y-4">
+        <CardTitle step={3} title="Berlaku & syarat" hint="Siapa yang menjawab soal ini dan apa yang wajib." />
+        <fieldset className="space-y-2 text-sm">
+          <legend className="mb-2 font-medium">
+            Berlaku untuk jenis <span className="font-normal text-muted-foreground">(tidak dicentang = semua jenis)</span>
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {institutionTypes.map((t) => (
+              <label key={t.id} className={chipClass}>
+                <input
+                  type="checkbox"
+                  disabled={locked}
+                  checked={q.institutionTypeIds.includes(t.id)}
+                  onChange={(e) =>
+                    set({ institutionTypeIds: e.target.checked ? [...q.institutionTypeIds, t.id] : q.institutionTypeIds.filter((x) => x !== t.id) })
+                  }
+                />
+                {t.name}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <div className="grid gap-2 border-t pt-4 md:grid-cols-2">
+          <label className={chipClass}>
+            <input type="checkbox" disabled={locked} checked={q.isRequired} onChange={(e) => set({ isRequired: e.target.checked })} />
+            Wajib diisi
           </label>
-        ))}
-      </fieldset>
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" disabled={locked} checked={q.isRequired} onChange={(e) => set({ isRequired: e.target.checked })} />
-        Wajib diisi
-      </label>
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" disabled={locked} checked={q.hasEvidenceUrl} onChange={(e) => set({ hasEvidenceUrl: e.target.checked })} />
-        Minta link bukti dukung (Google Drive) untuk soal ini
-      </label>
+          <label className={chipClass}>
+            <input type="checkbox" disabled={locked} checked={q.hasEvidenceUrl} onChange={(e) => set({ hasEvidenceUrl: e.target.checked })} />
+            Minta link bukti dukung (Google Drive) untuk soal ini
+          </label>
+        </div>
+      </section>
 
-      {state.error && (
-        <p role="alert" className="text-sm text-destructive">
-          {state.error}
-        </p>
-      )}
-      <Button type="submit" disabled={pending}>
-        {pending ? "Menyimpan..." : locked ? "Simpan teks bantuan" : "Simpan soal"}
-      </Button>
+      <div className="box flex flex-wrap items-center justify-between gap-3 py-4">
+        {state.error ? (
+          <p role="alert" className="text-sm text-destructive">
+            {state.error}
+          </p>
+        ) : (
+          <p className="text-xs text-muted-foreground">Periksa kembali sebelum menyimpan.</p>
+        )}
+        <Button type="submit" disabled={pending}>
+          {pending ? "Menyimpan..." : locked ? "Simpan teks bantuan" : "Simpan soal"}
+        </Button>
+      </div>
     </form>
   );
 }

@@ -58,7 +58,7 @@ test("builder: bagian, soal per tipe, kode otomatis & unik, berlaku-untuk, uruta
   await expect(page.getByText("Bukti dukung: Folder 01_Koleksi sesuai template pusat")).toBeVisible();
 
   // FR-06.03: kode variabel otomatis dari teks soal; FR-06.04 berlaku untuk SD saja
-  await page.getByRole("link", { name: "+ Tambah soal di Koleksi" }).click();
+  await page.getByRole("link", { name: "Tambah soal di Koleksi" }).click();
   await page.getByLabel("Teks soal").fill("Jumlah eksemplar cetak");
   await expect(page.getByLabel(/Kode variabel/)).toHaveValue("jumlah_eksemplar_cetak");
   await page.getByLabel("Min.").fill("0");
@@ -70,11 +70,11 @@ test("builder: bagian, soal per tipe, kode otomatis & unik, berlaku-untuk, uruta
   await expect(page.getByText("Angka bulat, wajib, berlaku: SD")).toBeVisible();
 
   // FR-06.07: opsi pilihan dengan nilai skor
-  await page.getByRole("link", { name: "+ Tambah soal di Koleksi" }).click();
+  await page.getByRole("link", { name: "Tambah soal di Koleksi" }).click();
   await page.getByLabel("Teks soal").fill("Status akreditasi");
   await page.getByLabel("Tipe jawaban").selectOption("SINGLE_CHOICE");
-  await page.getByRole("button", { name: "+ Opsi" }).click();
-  await page.getByRole("button", { name: "+ Opsi" }).click();
+  await page.getByRole("button", { name: "Tambah opsi" }).click();
+  await page.getByRole("button", { name: "Tambah opsi" }).click();
   await page.getByLabel("Teks opsi 1").fill("A");
   await page.getByLabel("Skor opsi A").fill("3");
   await page.getByLabel("Teks opsi 2").fill("B");
@@ -83,7 +83,7 @@ test("builder: bagian, soal per tipe, kode otomatis & unik, berlaku-untuk, uruta
   await expect(flash(page)).toContainText("Soal status_akreditasi ditambahkan");
 
   // validasi: opsi kurang dari 2 ditolak dengan pesan di field
-  await page.getByRole("link", { name: "+ Tambah soal di SDM" }).click();
+  await page.getByRole("link", { name: "Tambah soal di SDM" }).click();
   await page.getByLabel("Teks soal").fill("Jenis layanan");
   await page.getByLabel("Tipe jawaban").selectOption("MULTI_CHOICE");
   await page.getByRole("button", { name: "Simpan soal" }).click();
@@ -114,7 +114,8 @@ test("builder: bagian, soal per tipe, kode otomatis & unik, berlaku-untuk, uruta
 });
 
 async function addIntegerQuestion(page: Page, section: string, label: string, code: string) {
-  await page.getByRole("link", { name: `+ Tambah soal di ${section}` }).click();
+  await page.getByRole("link", { name: `Tambah soal di ${section}` }).click();
+  await page.waitForLoadState("networkidle"); // ketikan sebelum hidrasi ter-reset (input terkontrol)
   await page.getByLabel("Teks soal").fill(label);
   await page.getByLabel(/Kode variabel/).fill(code);
   await page.getByRole("button", { name: "Simpan soal" }).click();
@@ -147,6 +148,7 @@ test("riwayat kuesioner: soal dihapus saat Draf → Pulihkan dari tab Riwayat [F
 test("aturan validasi + uji nilai + logika tampil tanpa siklus [FR-06.05, FR-06.06, AC M06]", async ({ page }) => {
   await loginSuperAdmin(page);
   await createQuestionnaire(page);
+  const builderUrl = page.url().split("?")[0];
   await addSection(page, "Koleksi");
   await addIntegerQuestion(page, "Koleksi", "Jumlah judul tercetak", "j_judul");
   await addIntegerQuestion(page, "Koleksi", "Jumlah eksemplar tercetak", "j_eksemplar");
@@ -184,7 +186,7 @@ test("aturan validasi + uji nilai + logika tampil tanpa siklus [FR-06.05, FR-06.
   await expect(page.getByText("Tampil jika j_judul > 0")).toBeVisible();
 
   // FR-06.10: j_judul bergantung pada j_eksemplar → siklus ditolak
-  await page.getByRole("link", { name: "← Builder kuesioner" }).click();
+  await page.goto(builderUrl); // tombol kembali dihapus (f9044fd), navigasi lewat sidebar
   await page.getByText("Jumlah judul tercetak").locator("..").locator("..").getByRole("link", { name: "Ubah" }).click();
   await page.getByLabel("jika soal", { exact: true }).selectOption({ label: "j_eksemplar" });
   await page.getByLabel("operator", { exact: true }).selectOption("NOT_EMPTY");
@@ -206,7 +208,7 @@ test("pratinjau per jenis, terbit + struktur terkunci, duplikat, salin periode [
   await addIntegerQuestion(page, "Koleksi", "Jumlah eksemplar tercetak", "j_eksemplar");
 
   // soal khusus SD & SMP, wajib
-  await page.getByRole("link", { name: "+ Tambah soal di Koleksi" }).click();
+  await page.getByRole("link", { name: "Tambah soal di Koleksi" }).click();
   await page.getByLabel("Teks soal").fill("Jumlah siswa");
   await page.getByLabel(/Kode variabel/).fill("j_siswa");
   await page.getByLabel("Sekolah Dasar").check();
@@ -278,5 +280,5 @@ test("pratinjau per jenis, terbit + struktur terkunci, duplikat, salin periode [
   await page.getByRole("button", { name: "Salin periode" }).click();
   await expect(flash(page)).toContainText("termasuk kuesioner (Draf)");
   await page.goto("/admin/kuesioner");
-  await expect(page.getByRole("row", { name: new RegExp(`${periodName} salinan`) })).toContainText("Draf · 4 soal");
+  await expect(page.getByRole("row", { name: new RegExp(`${periodName} salinan`) })).toContainText(/Draf.*· 4 soal/);
 });

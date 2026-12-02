@@ -22,14 +22,17 @@ export function Preview({ definition, institutionType }: { definition: SurveyDef
   return (
     <div className="space-y-4">
       <SurveyForm definition={definition} institutionType={institutionType} answers={answers} onChange={(key, value) => setAnswers((a) => ({ ...a, [key]: value }))} />
-      <div className="flex gap-3">
-        {/* pratinjau: hanya menunjukkan apakah peserta bisa mengirim */}
-        <Button type="button" disabled={blocked}>
-          Kirim (pratinjau)
-        </Button>
-        <Button type="button" variant="outline" onClick={() => setAnswers({})}>
-          Kosongkan isian
-        </Button>
+      <div className="box sticky bottom-4 flex flex-wrap items-center justify-between gap-3 py-4 shadow-md">
+        <p className="text-sm text-muted-foreground">{blocked ? "Peserta belum bisa mengirim — masih ada masalah Blokir." : "Peserta sudah bisa mengirim."}</p>
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" onClick={() => setAnswers({})}>
+            Kosongkan isian
+          </Button>
+          {/* pratinjau: hanya menunjukkan apakah peserta bisa mengirim */}
+          <Button type="button" disabled={blocked}>
+            Kirim (pratinjau)
+          </Button>
+        </div>
       </div>
     </div>
   );

@@ -31,7 +31,7 @@ async function createPeriod(page: Page, name: string, opensOffset: number, close
   await expect(page.getByRole("status")).toContainText(`Periode ${name} dibuat (Draf)`);
 }
 
-const statusText = (page: Page) => page.locator("p", { hasText: "Status:" });
+const statusText = (page: Page) => page.getByTestId("period-status");
 
 test("siklus periode: buat → buka → satu OPEN → perpanjang → salin → cron tutup & buka [FR-02.03-02.08, AC M02]", async ({
   page,
@@ -68,7 +68,7 @@ test("siklus periode: buat → buka → satu OPEN → perpanjang → salin → c
   await page.getByLabel("Alasan", { exact: true }).fill("Jaringan internet terganggu");
   await page.getByRole("button", { name: "Simpan perpanjangan" }).click();
   await expect(page.getByRole("status")).toContainText("untuk semua lembaga");
-  await expect(page.getByText("Semua lembaga — Jaringan internet terganggu")).toBeVisible();
+  await expect(page.locator("tr", { hasText: "Semua lembaga" }).filter({ hasText: "Jaringan internet terganggu" })).toBeVisible();
 
   // FR-02.06: salinan berstatus Draf dengan tanggal baru
   await page.getByLabel("Nama periode baru").fill(`E2E Salinan ${stamp}`);

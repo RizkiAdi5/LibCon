@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { SurveyForm } from "@/components/survey/survey-form";
 import { formatWibTime } from "@/lib/date";
+import { isDriveUrl, parseAnswerKey } from "@/lib/answers";
 import type { SurveyDefinition } from "@/lib/surveyDefinition";
 import type { Answers } from "@/lib/validation/engine";
 import { saveAnswersAction } from "./actions";
@@ -73,6 +74,11 @@ export function SurveyFill({
 
   function onChange(key: string, value: unknown) {
     setAnswers((a) => ({ ...a, [key]: value }));
+    // link bukti non-Google Drive tidak dikirim (server menolak satu batch penuh); pesan tampil di bawah input
+    if (parseAnswerKey(key).kind === "evidence" && typeof value === "string" && value.trim() !== "" && !isDriveUrl(value)) {
+      delete pending.current[key];
+      return;
+    }
     pending.current[key] = value;
     schedule(DEBOUNCE_MS);
   }

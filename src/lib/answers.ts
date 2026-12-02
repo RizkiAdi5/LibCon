@@ -85,7 +85,19 @@ export function parseAnswerKey(key: string): { kind: "answer"; questionId: strin
   return m ? { kind: "evidence", scope: m[1] as "section" | "question", id: m[2] } : { kind: "answer", questionId: key };
 }
 
-export type SurveyMode = "countdown" | "editable" | "revision" | "submitted" | "closed";
+/** Link bukti dukung hanya boleh Google Drive (file Docs/Sheets/Slides di Drive memakai docs.google.com). */
+const DRIVE_HOSTS = ["drive.google.com", "docs.google.com"];
+export const DRIVE_URL_ERROR = "Link bukti dukung harus link Google Drive (https://drive.google.com/...)";
+export function isDriveUrl(value: string): boolean {
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" && DRIVE_HOSTS.includes(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+export type SurveyMode ="countdown" | "editable" | "revision" | "submitted" | "closed";
 
 /**
  * FR-07.02 + BR-10/BR-12: sebelum buka = hitung mundur; sudah dikirim = baca
