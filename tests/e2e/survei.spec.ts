@@ -268,6 +268,8 @@ async function addNode(page: Page, n: { level: string; code: string; name: strin
 
 async function connect(page: Page, parentCode: string, parentName: string, childLabel: string, weight: string) {
   const card = page.getByTestId(`node-${parentCode}`);
+  await page.waitForLoadState("networkidle"); // buka <details> sebelum hidrasi → submit bisa hilang
+  await card.getByText("Tambah anak", { exact: true }).click();
   await card.getByLabel(`Anak baru untuk ${parentName}`, { exact: true }).selectOption({ label: childLabel });
   await card.getByLabel(`Bobot anak baru untuk ${parentName}`).fill(weight);
   await card.getByRole("button", { name: "Hubungkan" }).click();

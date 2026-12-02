@@ -4,7 +4,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requireRole } from "@/lib/auth/guard";
 import { formatWib } from "@/lib/date";
-import { LEVEL_LABEL } from "@/lib/scoringData";
+import { LEVEL_LABEL, SCHEME_STATUS } from "@/lib/scoringData";
+import { cn } from "@/lib/utils";
 import { testScheme } from "@/lib/scoringRun";
 import { scoresPublished } from "@/lib/submissionReview";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ import { officialRunAction, publishScoresAction, unpublishScoresAction } from ".
 
 const fmt = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 4 });
 const fmt2 = new Intl.NumberFormat("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pill = "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium";
 const LEVEL_ORDER = { INDEX: 0, DIMENSION: 1, SUBDIMENSION: 2, INDICATOR: 3 } as const;
 
 /** FR-09.07 uji rumus, FR-09.08/09.09 hitung resmi & riwayat, FR-09.11 publikasi. */
@@ -37,10 +39,23 @@ export default async function HitungPage({
   const [current, runs] = await Promise.all([
     prisma.submissionScore.findMany({
       where: { isCurrent: true, submission: { periodId: scheme.periodId } },
-      include: { category: true, scheme: true, submission: { include: { institution: { include: { type: true, region: { include: { parent: true } } } } } } },
+      include: {
+        category: true,
+        scheme: true,
+        submission: {
+          include: {
+            institution: { include: { type: true, region: { include: { parent: true } } } },
+          },
+        },
+      },
       orderBy: [{ rankOverall: "asc" }],
     }),
-    prisma.scoreRun.findMany({ where: { scheme: { periodId: scheme.periodId } }, include: { scheme: true, triggeredBy: true }, orderBy: { createdAt: "desc" }, take: 20 }),
+    prisma.scoreRun.findMany({
+      where: { scheme: { periodId: scheme.periodId } },
+      include: { scheme: true, triggeredBy: true },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+    }),
   ]);
   const published = scoresPublished(scheme.period);
   const selected = results.find((r) => r.submissionId === sp.uji);
@@ -51,13 +66,24 @@ export default async function HitungPage({
       <Link href={`/admin/skoring/${scheme.id}`} className="text-sm underline">
         ← Editor skema
       </Link>
-      <div>
-        <h1 className="text-xl font-semibold">
-          Uji & hitung: {scheme.name} v{scheme.version}
-        </h1>
-        <p className="text-sm">
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-xl font-semibold">
+            Uji & hitung: {scheme.name} v{scheme.version}
+          </h1>
+          <span className={cn(pill, SCHEME_STATUS[scheme.status].className)}>
+            {SCHEME_STATUS[scheme.status].label}
+          </span>
+        </div>
+        <p className="text-muted-foreground text-sm">
           {scheme.period.name} · publikasi skor:{" "}
-          {published ? <span className="text-green-700">dipublikasikan {formatWib(scheme.period.scoresPublishedAt!)}</span> : <span className="text-muted-foreground">belum dipublikasikan</span>}
+          {published ? (
+            <span className="text-green-700">
+              dipublikasikan {formatWib(scheme.period.scoresPublishedAt!)}
+            </span>
+          ) : (
+            <span>belum dipublikasikan</span>
+          )}
         </p>
       </div>
       <FlashMessage ok={sp.ok} error={sp.error} />
@@ -65,14 +91,22 @@ export default async function HitungPage({
       {/* FR-09.07: uji tanpa menyimpan sebagai skor resmi */}
       <section className="space-y-3 rounded-md border p-4">
         <h2 className="font-semibold">Uji rumus</h2>
-        <p className="text-sm text-muted-foreground">Hitung pada kiriman terpilih memakai skema ini (termasuk Draf). Tidak disimpan sebagai skor resmi.</p>
+        <p className="text-muted-foreground text-sm">
+          Hitung pada kiriman terpilih memakai skema ini (termasuk Draf). Tidak disimpan sebagai
+          skor resmi.
+        </p>
         {rows.length === 0 ? (
           <p className="text-sm">Belum ada kiriman Terkirim/Terverifikasi di periode ini.</p>
         ) : (
           <form className="flex items-end gap-2">
             <div className="space-y-1">
               <Label htmlFor="uji">Kiriman</Label>
-              <select id="uji" name="uji" defaultValue={sp.uji} className="h-9 rounded-md border px-2 text-sm">
+              <select
+                id="uji"
+                name="uji"
+                defaultValue={sp.uji}
+                className="h-9 rounded-md border px-2 text-sm"
+              >
                 {rows.map((r) => (
                   <option key={r.submission.id} value={r.submission.id}>
                     {r.submission.institution.libraryName}
@@ -87,9 +121,9 @@ export default async function HitungPage({
         )}
         {selected && (
           <div data-testid="test-result">
-            <p className="font-medium">Indeks: {fmt2.format(selected.indexScore)}</p>
+            <p className="mb-2 text-lg font-semibold">Indeks: {fmt2.format(selected.indexScore)}</p>
             <table className="w-full text-sm">
-              <thead className="text-left text-muted-foreground">
+              <thead className="text-muted-foreground text-left">
                 <tr>
                   <th className="py-1">Node</th>
                   <th>Nilai mentah</th>
@@ -105,9 +139,19 @@ export default async function HitungPage({
                       <td className="py-1">
                         {LEVEL_LABEL[n.level]}: {n.name} <code className="text-xs">{n.code}</code>
                       </td>
-                      <td>{d?.raw === null || d?.raw === undefined ? <span className="text-muted-foreground">tidak ada data</span> : fmt.format(d.raw)}</td>
+                      <td>
+                        {d?.raw === null || d?.raw === undefined ? (
+                          <span className="text-muted-foreground">tidak ada data</span>
+                        ) : (
+                          fmt.format(d.raw)
+                        )}
+                      </td>
                       <td>{d ? fmt.format(d.normalized) : "–"}</td>
-                      <td>{d?.weighted === null || d?.weighted === undefined ? "–" : fmt.format(d.weighted)}</td>
+                      <td>
+                        {d?.weighted === null || d?.weighted === undefined
+                          ? "–"
+                          : fmt.format(d.weighted)}
+                      </td>
                     </tr>
                   );
                 })}
@@ -118,7 +162,7 @@ export default async function HitungPage({
       </section>
 
       {superAdmin && (
-        <section className="flex flex-wrap items-start gap-4">
+        <section className="box flex flex-wrap items-start gap-3">
           {scheme.status === "ACTIVE" ? (
             <ConfirmAction
               action={officialRunAction}
@@ -128,7 +172,9 @@ export default async function HitungPage({
               impact="Semua kiriman Terverifikasi dihitung ulang. Skor baru menjadi yang berlaku; skor lama tetap tersimpan di riwayat bersama versi rumusnya."
             />
           ) : (
-            <p className="text-sm text-muted-foreground">Hitung resmi hanya bisa dengan skema berstatus Aktif.</p>
+            <p className="text-muted-foreground text-sm">
+              Hitung resmi hanya bisa dengan skema berstatus Aktif.
+            </p>
           )}
           {current.length > 0 && !published && (
             <ConfirmAction
@@ -141,11 +187,21 @@ export default async function HitungPage({
           )}
           {published && (
             <details>
-              <summary className="cursor-pointer text-sm text-destructive underline">Tarik publikasi</summary>
-              <form action={unpublishScoresAction} className="mt-2 w-80 space-y-2 rounded-md border border-destructive/50 p-3">
+              <summary className="text-destructive cursor-pointer text-sm underline">
+                Tarik publikasi
+              </summary>
+              <form
+                action={unpublishScoresAction}
+                className="border-destructive/50 mt-2 w-80 space-y-2 rounded-md border p-3"
+              >
                 <input type="hidden" name="schemeId" value={scheme.id} />
                 <Label htmlFor="reason">Alasan penarikan</Label>
-                <textarea id="reason" name="reason" required className="min-h-12 w-full rounded-md border p-2 text-sm" />
+                <textarea
+                  id="reason"
+                  name="reason"
+                  required
+                  className="min-h-12 w-full rounded-md border p-2 text-sm"
+                />
                 <Button type="submit" variant="destructive" size="sm">
                   Tarik publikasi
                 </Button>
@@ -156,11 +212,14 @@ export default async function HitungPage({
       )}
 
       {/* FR-09.08: skor berlaku + kategori + ranking keseluruhan/jenis/kecamatan */}
-      <section className="space-y-2">
+      <section className="box space-y-2">
         <h2 className="font-semibold">Skor resmi yang berlaku ({current.length})</h2>
+        {current.length === 0 && (
+          <p className="text-muted-foreground text-sm">Belum ada skor resmi.</p>
+        )}
         {current.length > 0 && (
           <table className="w-full text-sm" data-testid="official-scores">
-            <thead className="text-left text-muted-foreground">
+            <thead className="text-muted-foreground text-left">
               <tr>
                 <th className="py-1">Peringkat</th>
                 <th>Lembaga</th>
@@ -176,11 +235,13 @@ export default async function HitungPage({
                 <tr key={s.id} className="border-t">
                   <td className="py-1">{s.rankOverall}</td>
                   <td>{s.submission.institution.libraryName}</td>
-                  <td>{fmt2.format(Number(s.indexScore))}</td>
+                  <td className="font-medium tabular-nums">{fmt2.format(Number(s.indexScore))}</td>
                   <td>
                     {s.category && (
-                      <span className="inline-flex items-center gap-1">
-                        <span className="inline-block h-3 w-3 rounded-sm" style={{ background: s.category.color ?? undefined }} aria-hidden />
+                      <span
+                        className={pill}
+                        style={{ background: s.category.color ?? "#64748b", color: "white" }}
+                      >
                         {s.category.name}
                       </span>
                     )}
@@ -200,13 +261,25 @@ export default async function HitungPage({
       </section>
 
       {/* FR-09.09 + AC M09: riwayat perhitungan dengan versi rumus */}
-      <section className="space-y-2">
+      <section className="box space-y-2">
         <h2 className="font-semibold">Riwayat perhitungan</h2>
-        <ul className="space-y-1 text-sm">
+        {runs.length === 0 && (
+          <p className="text-muted-foreground text-sm">Belum pernah dihitung.</p>
+        )}
+        <ul className="divide-y text-sm [&>li]:py-1.5">
           {runs.map((r) => (
             <li key={r.id}>
-              {formatWib(r.createdAt)} · {r.scheme.name} v{r.scheme.version} · {r.mode === "OFFICIAL" ? "Resmi" : "Uji"} ·{" "}
-              <span className={r.status === "DONE" ? "text-green-700" : r.status === "FAILED" ? "text-destructive" : "text-amber-700"}>
+              {formatWib(r.createdAt)} · {r.scheme.name} v{r.scheme.version} ·{" "}
+              {r.mode === "OFFICIAL" ? "Resmi" : "Uji"} ·{" "}
+              <span
+                className={
+                  r.status === "DONE"
+                    ? "text-green-700"
+                    : r.status === "FAILED"
+                      ? "text-destructive"
+                      : "text-amber-700"
+                }
+              >
                 {r.status === "DONE" ? "Selesai" : r.status === "FAILED" ? "Gagal" : "Berjalan"}
               </span>{" "}
               · {r.submissionCount} kiriman · oleh {r.triggeredBy.fullName}
