@@ -17,7 +17,10 @@ export default async function TambahSoalPage({
   return (
     <div className="flex justify-center">
       <div className="w-full max-w-3xl space-y-4">
-        <h1 className="text-xl font-semibold">Tambah soal</h1>
+        <div>
+          <h1 className="text-xl font-semibold">Tambah soal</h1>
+          <p className="text-sm text-muted-foreground">Isi tiga langkah di bawah, lalu simpan. Aturan validasi & logika tampil bisa ditambah setelah soal tersimpan.</p>
+        </div>
         <QuestionForm
           periodId={periodId}
           sections={questionnaire.sections}

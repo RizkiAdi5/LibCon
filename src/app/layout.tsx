@@ -7,7 +7,7 @@ const roboto = Roboto({ variable: "--font-roboto", subsets: ["latin"], weight: [
 export const metadata: Metadata = {
   title: "LibCon — Lomba Perpustakaan",
   description: "Pendaftaran, survei, dan penilaian Lomba Perpustakaan Terbaik",
-  icons: { icon: "/logo-libcon.png" },
+  icons: { icon: "/favicon.png" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

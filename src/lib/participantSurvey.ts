@@ -1,5 +1,5 @@
 import { prisma } from "./db/client";
-import { decodeAnswer, evidenceKey, pickPortalPeriod, surveyMode } from "./answers";
+import { decodeAnswer, evidenceKey, isDriveUrl, pickPortalPeriod, surveyMode } from "./answers";
 import { effectiveClosesAt } from "./period";
 import { loadSurveyDefinition, type SurveyDefinition } from "./surveyDefinition";
 import { isEmpty, progressPct, validateAnswers, type Answers } from "./validation/engine";
@@ -118,11 +118,25 @@ export async function checkSubmission(survey: ParticipantSurvey) {
   const missingEvidence = survey.definition.sections.filter(
     (s) => s.evidenceRequired && s.questions.some((q) => result.visible.has(q.id)) && isEmpty(survey.answers[evidenceKey("section", s.id)]),
   );
+  // link bukti yang bukan Google Drive (mis. tersimpan sebelum aturan ini ada) menahan kirim
+  const notDrive = (key: string) => {
+    const v = survey.answers[key];
+    return typeof v === "string" && v.trim() !== "" && !isDriveUrl(v);
+  };
+  const invalidEvidence = survey.definition.sections.flatMap((s) => [
+    ...(s.questions.some((q) => result.visible.has(q.id)) && notDrive(evidenceKey("section", s.id))
+      ? [{ anchor: `section-${s.id}`, label: `Bagian ${s.title}` }]
+      : []),
+    ...s.questions
+      .filter((q) => q.hasEvidenceUrl && result.visible.has(q.id) && notDrive(evidenceKey("question", q.id)))
+      .map((q) => ({ anchor: `soal-${q.code}`, label: q.label })),
+  ]);
   return {
     ...result,
     blocks: result.issues.filter((i) => i.severity === "BLOCK"),
     flags: result.issues.filter((i) => i.severity === "FLAG"),
     missingEvidence,
+    invalidEvidence,
     progress: progressPct(questions, survey.definition.conditions, survey.answers, survey.institution.typeId),
   };
 }

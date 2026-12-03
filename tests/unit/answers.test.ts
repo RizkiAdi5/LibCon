@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { decodeAnswer, diffAnswers, encodeAnswer, parseAnswerKey, parseIdNumber, pickPortalPeriod, surveyMode } from "@/lib/answers";
+import { decodeAnswer, diffAnswers, encodeAnswer, isDriveUrl, parseAnswerKey, parseIdNumber, pickPortalPeriod, surveyMode } from "@/lib/answers";
+
+describe("isDriveUrl (link bukti dukung)", () => {
+  it("menerima link Google Drive/Docs https", () => {
+    expect(isDriveUrl("https://drive.google.com/drive/folders/abc")).toBe(true);
+    expect(isDriveUrl(" https://docs.google.com/spreadsheets/d/abc ")).toBe(true);
+  });
+  it("menolak link lain, http, dan domain tiruan", () => {
+    expect(isDriveUrl("https://dropbox.com/s/abc")).toBe(false);
+    expect(isDriveUrl("http://drive.google.com/drive/folders/abc")).toBe(false);
+    expect(isDriveUrl("https://drive.google.com.evil.com/x")).toBe(false);
+    expect(isDriveUrl("https://evil.com/drive.google.com")).toBe(false);
+    expect(isDriveUrl("drive.google.com/abc")).toBe(false);
+  });
+});
 
 describe("encodeAnswer / decodeAnswer", () => {
   it("angka → value_number, bolak-balik", () => {

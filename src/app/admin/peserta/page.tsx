@@ -9,12 +9,17 @@ import { ActionIcon } from "@/components/action-icon";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FlashMessage } from "@/components/flash-message";
+import { cn } from "@/lib/utils";
 import { bulkResendActivationAction } from "./actions";
-import { ACCOUNT_STATUS } from "@/lib/accountStatus";
+import { ACCOUNT_STATUS, STATUS_PILL } from "@/lib/accountStatus";
 
 type SearchParams = { q?: string; status?: string; arsip?: string; ok?: string; error?: string };
 
-export default async function PesertaPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+export default async function PesertaPage({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>;
+}) {
   await requireRole(["ADMIN", "SUPER_ADMIN"]);
   const { q = "", status = "", arsip, ok, error } = await searchParams;
   const query = q.trim();
@@ -33,9 +38,13 @@ export default async function PesertaPage({ searchParams }: { searchParams: Prom
         { institutionName: { contains: query, mode: "insensitive" } },
       ],
     }),
-    ...(accountStatus && { users: { some: { isPrimary: true, deletedAt: null, status: accountStatus } } }),
+    ...(accountStatus && {
+      users: { some: { isPrimary: true, deletedAt: null, status: accountStatus } },
+    }),
     // FR-04.09: akun (utama atau kedua) yang diblokir karena terlalu banyak salah password
-    ...(showBlocked && { users: { some: { deletedAt: null, failedLoginCount: { gte: permanentBlockAfter } } } }),
+    ...(showBlocked && {
+      users: { some: { deletedAt: null, failedLoginCount: { gte: permanentBlockAfter } } },
+    }),
   };
 
   const institutions = await prisma.institution.findMany({
@@ -57,11 +66,20 @@ export default async function PesertaPage({ searchParams }: { searchParams: Prom
       primary: i.users[0],
     })),
   );
+  const resendable =
+    !showInactive && institutions.some((i) => i.users[0]?.status === "PENDING_ACTIVATION");
+  const filtered = !!(query || status || showInactive);
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Peserta</h1>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-semibold">Peserta</h1>
+          <p className="text-muted-foreground text-sm">
+            {institutions.length} lembaga{showInactive ? " nonaktif" : ""}, dikelompokkan per
+            kecamatan dan jenis.
+          </p>
+        </div>
         <Link href="/admin/peserta/baru" className={buttonVariants()}>
           <ActionIcon label="Buat akun peserta" />
           Buat akun peserta
@@ -69,14 +87,24 @@ export default async function PesertaPage({ searchParams }: { searchParams: Prom
       </div>
       <FlashMessage ok={ok} error={error} />
 
-      <form className="flex flex-wrap items-end gap-3">
-        <div className="space-y-1">
+      <form className="box flex flex-wrap items-end gap-3">
+        <div className="min-w-56 flex-1 space-y-1">
           <Label htmlFor="q">Cari NPP / nama</Label>
-          <Input id="q" name="q" defaultValue={query} className="w-64" />
+          <Input
+            id="q"
+            name="q"
+            defaultValue={query}
+            placeholder="Ketik NPP atau nama perpustakaan"
+          />
         </div>
         <div className="space-y-1">
           <Label htmlFor="status">Status akun</Label>
-          <select id="status" name="status" defaultValue={accountStatus ?? (showBlocked ? "BLOCKED" : "")} className="h-9 rounded-md border px-2 text-sm">
+          <select
+            id="status"
+            name="status"
+            defaultValue={accountStatus ?? (showBlocked ? "BLOCKED" : "")}
+            className="h-9 rounded-md border px-2 text-sm"
+          >
             <option value="">Semua</option>
             {Object.entries(ACCOUNT_STATUS).map(([value, { label }]) => (
               <option key={value} value={value}>
@@ -86,63 +114,118 @@ export default async function PesertaPage({ searchParams }: { searchParams: Prom
             <option value="BLOCKED">Diblokir (terlalu banyak percobaan gagal)</option>
           </select>
         </div>
-        <label className="flex items-center gap-2 pb-2 text-sm">
-          <input type="checkbox" name="arsip" value="1" defaultChecked={showInactive} />
+        <label className="flex h-9 items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            name="arsip"
+            value="1"
+            defaultChecked={showInactive}
+            className="accent-brand size-4"
+          />
           Tampilkan lembaga nonaktif
         </label>
         <Button type="submit" variant="outline">
           Terapkan
         </Button>
-      </form>
-
-      <p className="text-sm text-muted-foreground">{institutions.length} lembaga</p>
-
-      <form action={bulkResendActivationAction} className="space-y-4">
-        {!showInactive && (
-          <Button type="submit" variant="outline" size="sm">
-            Kirim ulang aktivasi ke yang dipilih
-          </Button>
+        {filtered && (
+          <Link
+            href="/admin/peserta"
+            className="text-muted-foreground hover:text-foreground flex h-9 items-center text-sm"
+          >
+            Reset
+          </Link>
         )}
-        {groups.map((district) => (
-          <section key={district.districtName} className="rounded-md border p-4">
-            <h2 className="font-semibold">
-              Kec. {district.districtName} <span className="text-muted-foreground">({district.count})</span>
-            </h2>
-            {district.types.map((type) => (
-              <div key={type.typeName} className="mt-3">
-                <h3 className="text-sm font-medium">
-                  {type.typeName} <span className="text-muted-foreground">({type.count})</span>
-                </h3>
-                <table className="mt-1 w-full text-sm">
-                  <tbody>
-                    {type.items.map((i) => {
-                      const status = i.primary ? ACCOUNT_STATUS[i.primary.status] : null;
-                      const canResend = !showInactive && i.primary?.status === "PENDING_ACTIVATION";
-                      return (
-                        <tr key={i.id} className="border-t">
-                          <td className="w-8 py-2">
-                            {canResend && (
-                              <input type="checkbox" name="institutionId" value={i.id} aria-label={`Pilih ${i.libraryName}`} />
-                            )}
-                          </td>
-                          <td className="w-32">{i.npp}</td>
-                          <td>
-                            <Link href={`/admin/peserta/${i.id}`} className="underline">
-                              {i.libraryName}
-                            </Link>
-                          </td>
-                          <td className="text-muted-foreground">{i.region?.name ?? (i.profileCompletedAt ? "–" : "Profil belum dilengkapi")}</td>
-                          <td className={status?.className}>{status?.label ?? "Tanpa akun"}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            ))}
-          </section>
-        ))}
       </form>
+
+      {institutions.length === 0 ? (
+        <div className="box text-muted-foreground text-sm">
+          {filtered ? "Tidak ada lembaga yang cocok dengan filter." : "Belum ada lembaga."}
+        </div>
+      ) : (
+        <form action={bulkResendActivationAction} className="space-y-4">
+          {resendable && (
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <span className="text-muted-foreground">
+                Centang lembaga berstatus Belum aktivasi, lalu:
+              </span>
+              <Button type="submit" variant="outline" size="sm">
+                Kirim ulang aktivasi ke yang dipilih
+              </Button>
+            </div>
+          )}
+          {groups.map((district) => (
+            <section key={district.districtName} className="box space-y-4">
+              <h2 className="font-semibold">
+                Kec. {district.districtName}{" "}
+                <span className="text-muted-foreground font-normal">({district.count})</span>
+              </h2>
+              {district.types.map((type) => (
+                <div key={type.typeName} className="space-y-1">
+                  <h3 className="text-muted-foreground text-sm font-medium">
+                    {type.typeName} ({type.count})
+                  </h3>
+                  <table className="w-full text-sm">
+                    <thead className="text-muted-foreground text-left text-xs">
+                      <tr>
+                        <th className="w-8" aria-label="Pilih" />
+                        <th className="w-32">NPP</th>
+                        <th>Nama perpustakaan</th>
+                        <th>Kelurahan</th>
+                        <th className="w-40">Status akun</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {type.items.map((i) => {
+                        const status = i.primary ? ACCOUNT_STATUS[i.primary.status] : null;
+                        const canResend =
+                          !showInactive && i.primary?.status === "PENDING_ACTIVATION";
+                        return (
+                          <tr key={i.id}>
+                            <td className="py-2">
+                              {canResend && (
+                                <input
+                                  type="checkbox"
+                                  name="institutionId"
+                                  value={i.id}
+                                  aria-label={`Pilih ${i.libraryName}`}
+                                  className="accent-brand size-4"
+                                />
+                              )}
+                            </td>
+                            <td className="font-mono text-xs">{i.npp ?? "–"}</td>
+                            <td>
+                              <Link
+                                href={`/admin/peserta/${i.id}`}
+                                className="hover:text-brand font-medium"
+                              >
+                                {i.libraryName}
+                              </Link>
+                            </td>
+                            <td className="text-muted-foreground">
+                              {i.region?.name ??
+                                (i.profileCompletedAt ? "–" : "Profil belum dilengkapi")}
+                            </td>
+                            <td>
+                              <span
+                                className={cn(
+                                  STATUS_PILL,
+                                  status?.badge ?? "bg-muted text-muted-foreground",
+                                )}
+                              >
+                                {status?.label ?? "Tanpa akun"}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ))}
+            </section>
+          ))}
+        </form>
+      )}
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { withDb } from "@/lib/db/withDb";
 import { requireRole, runAsUser } from "@/lib/auth/guard";
-import { encodeAnswer, evidenceKey, parseAnswerKey, type StoredAnswer } from "@/lib/answers";
+import { DRIVE_URL_ERROR, encodeAnswer, evidenceKey, isDriveUrl, parseAnswerKey, type StoredAnswer } from "@/lib/answers";
 import { formatAnswer } from "@/lib/answerFormat";
 import { renderReceiptPdf } from "@/lib/pdf/reportPdf";
 import { checkSubmission, loadParticipantSurvey } from "@/lib/participantSurvey";
@@ -58,6 +58,7 @@ export async function saveAnswersAction(input: { periodId: string; changes: Reco
     if (k.kind === "evidence") {
       if (value !== null && (typeof value !== "string" || value.length > MAX_URL)) return { error: "Link bukti dukung tidak valid" };
       const url = (value as string | null)?.trim() || null;
+      if (url && !isDriveUrl(url)) return { error: DRIVE_URL_ERROR };
       if (k.scope === "section") {
         if (!sectionIds.has(k.id)) return { error: revising ? LOCKED_BY_REVISION : "Bagian tidak ditemukan" };
         if (url) sectionEvidence[k.id] = url;
@@ -167,8 +168,9 @@ export async function submitSurveyAction(_prev: SubmitState, formData: FormData)
     return { error: survey.mode === "submitted" ? "Survei sudah dikirim." : "Periode pengisian sudah ditutup, survei tidak bisa dikirim." };
   }
   const check = await checkSubmission(survey);
-  if (check.blocks.length || check.missingEvidence.length) {
-    return { error: `Masih ada ${check.blocks.length + check.missingEvidence.length} masalah yang harus diperbaiki. Lihat daftar di atas.` };
+  const problems = check.blocks.length + check.missingEvidence.length + check.invalidEvidence.length;
+  if (problems) {
+    return { error: `Masih ada ${problems} masalah yang harus diperbaiki. Lihat daftar di atas.` };
   }
 
   const now = new Date();

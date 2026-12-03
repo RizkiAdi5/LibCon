@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Eye } from "lucide-react";
 import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { requireRole } from "@/lib/auth/guard";
@@ -28,29 +28,32 @@ export default async function PratinjauPage({
   const type = types.find((t) => t.id === jenis) ?? types[0] ?? null;
 
   return (
-    <div className="space-y-6">
-      <Link href={`/admin/kuesioner/${periodId}`} className="text-sm underline">
-        ← Builder kuesioner
-      </Link>
-      <div>
-        <h1 className="text-xl font-semibold">Pratinjau: {definition.title}</h1>
-        <p className="text-sm text-muted-foreground">Isian di halaman ini tidak disimpan.</p>
-      </div>
-      <form className="flex items-end gap-2">
-        <div className="space-y-1">
-          <Label htmlFor="jenis">Lihat sebagai jenis</Label>
-          <select id="jenis" name="jenis" defaultValue={type?.id} className="h-9 rounded-md border px-2 text-sm">
-            {types.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
+    <div className="mx-auto max-w-4xl space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Pratinjau sebagai peserta</p>
+          <h1 className="text-xl font-semibold">{definition.title}</h1>
         </div>
-        <Button type="submit" variant="outline">
-          Tampilkan
-        </Button>
-      </form>
+        <form className="flex items-end gap-2">
+          <div className="space-y-1">
+            <Label htmlFor="jenis">Lihat sebagai jenis</Label>
+            <select id="jenis" name="jenis" defaultValue={type?.id} className="h-9 min-w-56 rounded-md border bg-card px-2 text-sm">
+              {types.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Button type="submit" variant="outline">
+            Tampilkan
+          </Button>
+        </form>
+      </div>
+      <p className="flex items-center gap-2 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+        <Eye className="size-4 shrink-0" aria-hidden />
+        Mode pratinjau: semua pesan validasi langsung tampil dan isian di halaman ini tidak disimpan.
+      </p>
       {/* key: ganti jenis = mulai isian baru */}
       <Preview key={type?.id} definition={definition} institutionType={type ? { id: type.id, code: type.code } : null} />
     </div>

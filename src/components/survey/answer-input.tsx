@@ -7,6 +7,9 @@ import { parseIdNumber } from "@/lib/answers";
 
 type Row = Record<string, string>;
 
+const choiceClass =
+  "inline-flex cursor-pointer items-center gap-2 rounded-md border bg-card px-3 py-2 hover:bg-muted has-[:checked]:border-brand has-[:checked]:bg-brand/5 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-70";
+
 
 /** FR-07.07: angka & rupiah tampil dengan pemisah ribuan titik; saat diketik tampil apa adanya. */
 function NumberField({
@@ -87,10 +90,10 @@ export function AnswerInput({
     case "SCALE": {
       const options = q.type === "SCALE" ? [1, 2, 3, 4, 5].map((n) => ({ value: n, label: String(n) })) : q.options;
       return (
-        <div role="radiogroup" aria-labelledby={`label-${q.id}`} aria-describedby={describedBy} className="flex flex-wrap items-center gap-4 text-sm">
+        <div role="radiogroup" aria-labelledby={`label-${q.id}`} aria-describedby={describedBy} className="flex flex-wrap items-center gap-2 text-sm">
           {q.type === "SCALE" && c.minLabel && <span className="text-muted-foreground">{c.minLabel}</span>}
           {options.map((o) => (
-            <label key={o.value} className="flex items-center gap-1">
+            <label key={o.value} className={choiceClass}>
               <input type="radio" name={`q-${q.id}`} disabled={disabled} checked={value === o.value} onChange={() => onChange(o.value)} />
               {o.label}
             </label>
@@ -102,9 +105,9 @@ export function AnswerInput({
     case "MULTI_CHOICE": {
       const picked = Array.isArray(value) ? (value as string[]) : [];
       return (
-        <div role="group" aria-labelledby={`label-${q.id}`} aria-describedby={describedBy} className="flex flex-wrap gap-4 text-sm">
+        <div role="group" aria-labelledby={`label-${q.id}`} aria-describedby={describedBy} className="flex flex-wrap gap-2 text-sm">
           {q.options.map((o) => (
-            <label key={o.value} className="flex items-center gap-1">
+            <label key={o.value} className={choiceClass}>
               <input
                 type="checkbox"
                 disabled={disabled}

@@ -143,9 +143,9 @@ export async function createPresetScheme(tx: Db, periodId: string, passingScore:
 
 // status selalu warna + teks (PRD §8)
 export const SCHEME_STATUS = {
-  DRAFT: { label: "Draf", className: "text-muted-foreground" },
-  ACTIVE: { label: "Aktif", className: "text-green-700" },
-  ARCHIVED: { label: "Diarsipkan", className: "text-muted-foreground" },
+  DRAFT: { label: "Draf", className: "bg-amber-100 text-amber-800" },
+  ACTIVE: { label: "Aktif", className: "bg-green-100 text-green-800" },
+  ARCHIVED: { label: "Diarsipkan", className: "bg-muted text-muted-foreground" },
 } as const;
 
 export const LEVEL_LABEL = { INDEX: "Indeks", DIMENSION: "Dimensi", SUBDIMENSION: "Subdimensi", INDICATOR: "Indikator" } as const;
