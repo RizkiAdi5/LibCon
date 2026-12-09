@@ -30,7 +30,8 @@ function requiredEnv(name: string) {
   if (!value) throw new Error(`Env ${name} wajib diisi`);
   return value;
 }
-const SUPER_ADMIN = { username: "superadmin", password: requiredEnv("IMPORT_SUPER_ADMIN_PASSWORD") };
+// kosong = Super Admin yang ada tidak diubah (DB live)
+const SUPER_ADMIN_PASSWORD = process.env.IMPORT_SUPER_ADMIN_PASSWORD;
 const DEFAULT_PASSWORD = requiredEnv("IMPORT_DEFAULT_PASSWORD");
 const PERIOD_NAME = "IPLM 2025 (data awal)";
 
@@ -56,15 +57,20 @@ async function main() {
   await runWithRequestContext(
     { userId: SYSTEM_USER_ID, requestId: randomUUID(), ip: null, userAgent: null, source: "IMPORT" },
     async () => {
-      // 1. Super Admin dari seed → aktif dengan password
-      const superHash = await hashPassword(SUPER_ADMIN.password);
-      await withDb(async (tx) => {
-        const sa = await tx.user.findFirstOrThrow({ where: { role: "SUPER_ADMIN" } });
-        await tx.user.update({
-          where: { id: sa.id },
-          data: { username: SUPER_ADMIN.username, passwordHash: superHash, status: "ACTIVE", activatedAt: new Date(), passwordChangedAt: new Date() },
+      // impor tidak idempoten — tolak dijalankan dua kali
+      if (await prisma.surveyPeriod.findFirst({ where: { name: PERIOD_NAME } })) throw new Error(`Periode "${PERIOD_NAME}" sudah ada, impor dibatalkan`);
+
+      // 1. Super Admin dari seed → aktif dengan password (hanya bila env diisi)
+      if (SUPER_ADMIN_PASSWORD) {
+        const superHash = await hashPassword(SUPER_ADMIN_PASSWORD);
+        await withDb(async (tx) => {
+          const sa = await tx.user.findFirstOrThrow({ where: { role: "SUPER_ADMIN" } });
+          await tx.user.update({
+            where: { id: sa.id },
+            data: { username: "superadmin", passwordHash: superHash, status: "ACTIVE", activatedAt: new Date(), passwordChangedAt: new Date() },
+          });
         });
-      });
+      }
 
       // 2. Jenis peserta (kolom G). Sekolah dipecah SD/SMP memakai sub jenis perpustakaan sekolah.
       const types = await withDb(async (tx) => {
