@@ -45,7 +45,7 @@ export default async function PortalBerandaPage() {
         ) : (
           <>
             <p>
-              Status: <span className={status.className}>{status.label}</span> · Progres {new Intl.NumberFormat("id-ID").format(progress)}%
+              Status: <span className={status.className}>{status.label}</span> · Progres <span data-countup>{new Intl.NumberFormat("id-ID").format(progress)}</span>%
             </p>
             <p className="text-sm">
               Tenggat {formatWib(survey.effectiveClosesAt)}

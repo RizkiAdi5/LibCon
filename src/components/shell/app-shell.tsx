@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
-import { LogOut } from "lucide-react";
-import { logoutAction } from "@/lib/auth/actions";
+import { LogoutButton } from "@/components/auth/logout-button";
 import { Breadcrumb, SidebarNav, type NavGroup } from "./sidebar-nav";
 
 const initials = (name: string) =>
@@ -18,7 +17,7 @@ const initials = (name: string) =>
  */
 export function AppShell({ title, user, groups, children }: { title: string; user: { name: string; role: string }; groups: NavGroup[]; children: ReactNode }) {
   return (
-    <div className="min-h-screen bg-brand lg:flex">
+    <div data-app-shell className="min-h-screen bg-brand lg:flex">
       <aside className="shrink-0 text-white lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:overflow-y-auto">
         <div className="flex items-center gap-3 px-6 py-5 lg:py-7">
           {/* logo teal dijadikan putih supaya terbaca di latar biru */}
@@ -39,15 +38,10 @@ export function AppShell({ title, user, groups, children }: { title: string; use
             <span aria-hidden className="grid size-9 place-items-center rounded-full bg-brand text-xs font-medium text-white">
               {initials(user.name)}
             </span>
-            <form action={logoutAction}>
-              <button type="submit" className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-card hover:text-foreground">
-                <LogOut className="size-4" aria-hidden />
-                Keluar
-              </button>
-            </form>
+            <LogoutButton />
           </div>
         </header>
-        <main className="px-5 py-6 lg:px-8">{children}</main>
+        <main tabIndex={-1} className="px-5 py-6 outline-none lg:px-8">{children}</main>
       </div>
     </div>
   );

@@ -1,7 +1,6 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { prisma, type Db } from "@/lib/db/client";
 import { withDb } from "@/lib/db/withDb";
@@ -20,7 +19,8 @@ const loginSchema = z.object({
   password: z.string().min(1),
 });
 
-export type LoginState = { error?: string };
+/** Sukses → `redirectTo` (klien menjalankan animasi split lalu pindah halaman, lihat split-transition.tsx). */
+export type LoginState = { error?: string; redirectTo?: string };
 
 const GENERIC_ERROR: LoginState = { error: "NPP/email atau password salah" }; // FR-04.02
 const BLOCKED_ERROR: LoginState = {
@@ -182,7 +182,7 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
       });
 
       await setSessionCookie(rawSession);
-      redirect(user.role === "PARTICIPANT" ? "/portal/beranda" : "/admin/dashboard");
+      return { redirectTo: user.role === "PARTICIPANT" ? "/portal/beranda" : "/admin/dashboard" };
     },
   );
 }

@@ -219,3 +219,114 @@ select {
   background-size: 0.9rem !important;
   padding-right: 2rem !important;
 }
+/* ===== Animasi "split screen" login/logout (src/components/auth/split-transition.tsx) =====
+   Semua durasi diatur di sini; JS membaca variabel yang sama untuk urutan langkah. */
+:root {
+  --split-shine: 550ms; /* kilau tombol "Berhasil" */
+  --split-seam: 750ms; /* garis cahaya muncul */
+  --split-open: 1250ms; /* panel terbelah / menutup */
+  --split-seam-fade: 600ms; /* garis cahaya melebar & pudar */
+  --split-rise: 1300ms; /* dashboard muncul dari belakang */
+  --split-card: 800ms; /* tiap kartu dashboard */
+  --split-card-delay: 550ms;
+  --split-card-step: 90ms;
+  --split-count: 1400ms; /* angka statistik naik dari 0 */
+  --split-progress-delay: 900ms;
+  --split-ease: cubic-bezier(0.77, 0, 0.18, 1);
+}
+
+@keyframes login-shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-8px); }
+  40%, 80% { transform: translateX(8px); }
+}
+.login-shake { animation: login-shake 450ms ease-in-out; }
+
+@keyframes login-shine {
+  from { transform: translateX(-120%) skewX(-20deg); }
+  to { transform: translateX(220%) skewX(-20deg); }
+}
+.login-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.55), transparent);
+  animation: login-shine var(--split-shine) ease-out forwards;
+}
+
+.split-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  perspective: 1800px;
+}
+.split-overlay [data-auth-frame] { background: transparent; } /* hanya panel yang menutupi dashboard */
+.split-overlay [data-split-panel] {
+  will-change: transform;
+  transition: transform var(--split-open) var(--split-ease), filter var(--split-open) var(--split-ease);
+}
+.split-overlay [data-split-panel="a"] { transform-origin: left center; }
+.split-overlay [data-split-panel="b"] { transform-origin: right center; }
+.split-overlay.is-open { pointer-events: none; }
+.split-overlay.is-open [data-split-panel="a"] { transform: translateX(-101%) rotateY(14deg); filter: brightness(0.7); }
+.split-overlay.is-open [data-split-panel="b"] { transform: translateX(101%) rotateY(-14deg); filter: brightness(0.8); }
+.split-overlay.no-transition [data-split-panel] { transition: none; }
+
+.split-seam {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #fff, #ffe28a, #fff);
+  box-shadow: 0 0 18px 4px rgb(255 226 138 / 0.75), 0 0 48px 12px rgb(255 255 255 / 0.35);
+  transform: scaleY(0);
+  transition: transform var(--split-seam) var(--split-ease);
+}
+.split-seam.is-vertical { top: 0; bottom: 0; width: 4px; margin-left: -2px; }
+.split-seam.is-horizontal { left: 0; right: 0; height: 4px; margin-top: -2px; background: linear-gradient(90deg, #fff, #ffe28a, #fff); transform: scaleX(0); }
+.split-seam.is-visible { transform: none; }
+.split-seam.is-fading {
+  opacity: 0;
+  transition: width var(--split-seam-fade) ease-out, height var(--split-seam-fade) ease-out, margin var(--split-seam-fade) ease-out, opacity var(--split-seam-fade) ease-out;
+}
+.split-seam.is-vertical.is-fading { width: 140px; margin-left: -70px; }
+.split-seam.is-horizontal.is-fading { height: 140px; margin-top: -70px; }
+
+/* ≤ 900px panel login bertumpuk → belahan atas–bawah */
+@media (max-width: 900px) {
+  .split-overlay [data-split-panel="a"] { transform-origin: center top; }
+  .split-overlay [data-split-panel="b"] { transform-origin: center bottom; }
+  .split-overlay.is-open [data-split-panel="a"] { transform: translateY(-101%) rotateX(-14deg); }
+  .split-overlay.is-open [data-split-panel="b"] { transform: translateY(101%) rotateX(14deg); }
+}
+
+@keyframes split-rise {
+  from { transform: scale(0.9); filter: blur(10px) brightness(0.85); opacity: 0.5; }
+  to { transform: none; filter: none; opacity: 1; }
+}
+@keyframes split-card {
+  from { opacity: 0; transform: translateY(26px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes split-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+html.split-reveal { overflow-x: hidden; }
+html.split-reveal [data-app-shell] { animation: split-rise var(--split-rise) var(--split-ease) both; }
+html.split-reveal [data-app-shell] main :is(.box, .rounded-md.border):not(:is(.box, .rounded-md.border) *) {
+  animation: split-card var(--split-card) ease-out both;
+  animation-delay: calc(var(--split-card-delay) + var(--split-i, 0) * var(--split-card-step));
+}
+html.split-reveal [data-grow] {
+  transform-origin: left center;
+  animation: split-grow 700ms ease-out both;
+  animation-delay: var(--split-progress-delay);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-shake, .login-shine::after { animation: none; }
+  html.split-reveal [data-app-shell], html.split-reveal [data-app-shell] main *, html.split-reveal [data-grow] { animation: none !important; }
+}

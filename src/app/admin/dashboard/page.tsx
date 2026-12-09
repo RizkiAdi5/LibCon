@@ -29,7 +29,7 @@ function StackedBars({ title, rows, groupOf }: { title: string; rows: Monitoring
               <span>{s.group}</span>
               <span className="text-muted-foreground">{s.total} lembaga</span>
             </div>
-            <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
+            <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted" aria-hidden data-grow>
               {STATUS_ORDER.filter((st) => s.counts.get(st)).map((st) => (
                 <div key={st} className={MONITORING_STATUS[st].bar} style={{ width: `${(s.counts.get(st)! / s.total) * 100}%` }} title={`${MONITORING_STATUS[st].label}: ${s.counts.get(st)}`} />
               ))}
@@ -138,7 +138,7 @@ export default async function AdminDashboardPage({
           >
             <div>
               <p className="text-sm text-muted-foreground">Total lembaga</p>
-              <p className="mt-1 text-3xl leading-none font-semibold text-brand">{data.rows.length}</p>
+              <p className="mt-1 text-3xl leading-none font-semibold text-brand" data-countup>{data.rows.length}</p>
             </div>
           </Link>
           <Link
@@ -149,7 +149,7 @@ export default async function AdminDashboardPage({
           >
             <div>
               <p className="text-sm text-muted-foreground">Ada flag — perlu diperiksa</p>
-              <p className={`mt-1 text-3xl leading-none font-semibold ${flagCount > 0 ? "text-destructive" : ""}`}>{flagCount}</p>
+              <p className={`mt-1 text-3xl leading-none font-semibold ${flagCount > 0 ? "text-destructive" : ""}`} data-countup>{flagCount}</p>
             </div>
           </Link>
         </div>
@@ -168,7 +168,7 @@ export default async function AdminDashboardPage({
                 <span className={`size-2 shrink-0 rounded-full ${c.bar}`} aria-hidden />
                 {c.label}
               </span>
-              <p className="mt-1.5 text-2xl leading-none font-semibold">{c.value}</p>
+              <p className="mt-1.5 text-2xl leading-none font-semibold" data-countup>{c.value}</p>
             </Link>
           ))}
         </nav>
@@ -245,7 +245,7 @@ export default async function AdminDashboardPage({
                         <td>
                           <div className="flex items-center gap-2">
                             <div className="h-1.5 w-16 overflow-hidden rounded-full bg-muted" aria-hidden>
-                              <div className="h-full bg-brand" style={{ width: `${r.progress}%` }} />
+                              <div className="h-full bg-brand" style={{ width: `${r.progress}%` }} data-grow />
                             </div>
                             {pct.format(r.progress)}%
                           </div>
