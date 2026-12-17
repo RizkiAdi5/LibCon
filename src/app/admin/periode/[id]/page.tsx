@@ -341,7 +341,7 @@ export default async function DetailPeriodePage({
         <Card
           icon={Copy}
           title="Salin periode"
-          hint="Buat periode baru (Draf) dengan pengaturan, kuesioner, dan skema skor aktif yang sama. Jawaban dan skor tidak ikut."
+          hint="Buat periode baru (Draf) dengan pengaturan dan kuesioner yang sama. Jawaban dan skor tidak ikut."
         >
           <form action={copyPeriodAction} className="grid gap-4 md:grid-cols-2">
             <input type="hidden" name="sourceId" value={period.id} />

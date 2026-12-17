@@ -5,6 +5,7 @@ import { decodeSubmissionAnswers } from "./participantSurvey";
 import { loadSurveyDefinition } from "./surveyDefinition";
 import { getAppSetting } from "./settings";
 import { evidenceKey } from "./answers";
+import { FINAL_CODE } from "./staticScore";
 import { applyReportFilter, parseReportFilter, type ReportRow } from "./report";
 
 /** Ekspor (FR-11.05–11.07): filter dari query URL yang sama dengan halaman report. */
@@ -50,8 +51,8 @@ export async function loadReportRows(periodIds: string[], now = new Date()): Pro
           include: {
             category: true,
             scheme: true,
-            // tabel ranking & ekspor IPLM hanya butuh dimensi & subdimensi (indikator bisa puluhan)
-            details: { where: { node: { level: { in: ["DIMENSION", "SUBDIMENSION"] } } }, include: { node: { select: { code: true, name: true, level: true } } } },
+            // dimensi & subdimensi + Indeks Final (node indeks non-akar); indikator skema lama era rumus diabaikan
+            details: { where: { node: { level: { in: ["DIMENSION", "SUBDIMENSION", "INDEX"] } } }, include: { node: { select: { code: true, name: true, level: true } } } },
           },
         },
       },
@@ -69,6 +70,8 @@ export async function loadReportRows(periodIds: string[], now = new Date()): Pro
     return institutions.map((i): ReportRow => {
       const sub = subs.get(subKey(p.id, i.id));
       const score = sub?.submissionScores[0];
+      const parts = score?.details.filter((d) => d.node.level !== "INDEX") ?? [];
+      const final = score?.details.find((d) => d.node.code === FINAL_CODE);
       const byId = sub && definition ? decodeSubmissionAnswers(definition, sub.answers, sub.sectionEvidence) : {};
       const answers: Record<string, unknown> = {};
       for (const [id, value] of Object.entries(byId)) if (codeOf.has(id)) answers[codeOf.get(id)!] = value;
@@ -113,8 +116,10 @@ export async function loadReportRows(periodIds: string[], now = new Date()): Pro
               rankInType: score.rankInType,
               rankInDistrict: score.rankInDistrict,
               schemeVersion: score.scheme.version,
-              nodes: Object.fromEntries(score.details.map((d) => [d.node.code, Number(d.normalizedValue ?? 0)])),
-              nodeInfo: Object.fromEntries(score.details.map((d) => [d.node.code, { name: d.node.name, level: d.node.level }])),
+              finalScore: final?.normalizedValue == null ? null : Number(final.normalizedValue),
+              source: (score.sourceRow ?? null) as Record<string, unknown> | null,
+              nodes: Object.fromEntries(parts.map((d) => [d.node.code, Number(d.normalizedValue ?? 0)])),
+              nodeInfo: Object.fromEntries(parts.map((d) => [d.node.code, { name: d.node.name, level: d.node.level }])),
             }
           : null,
         answers,

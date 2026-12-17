@@ -13,7 +13,7 @@ import { withDb } from "../src/lib/db/withDb";
 import { runWithRequestContext } from "../src/lib/db/requestContext";
 import { SYSTEM_USER_ID } from "../src/lib/auth/constants";
 import { hashPassword } from "../src/lib/auth/password";
-import { IPLM_SUBDIMENSIONS } from "../src/lib/formula/iplmPreset";
+import { IPLM_SUBDIMENSIONS } from "../src/lib/staticScore";
 
 type Row = {
   no: number;

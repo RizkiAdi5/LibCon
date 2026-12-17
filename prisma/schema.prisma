@@ -1140,6 +1140,8 @@ model SubmissionScore {
   rankInType     Int?     @map("rank_in_type")
   rankInDistrict Int?     @map("rank_in_district")
   isCurrent      Boolean  @default(false) @map("is_current")
+  /// salinan utuh baris Excel penilaian pusat (58 kolom, Tahap 22); null untuk input manual / skor era rumus
+  sourceRow      Json?    @map("source_row")
   createdAt      DateTime @default(now()) @map("created_at")
   createdBy      String   @map("created_by") @db.Uuid
   updatedAt      DateTime @updatedAt @map("updated_at")

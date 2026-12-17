@@ -150,13 +150,19 @@ export function renderRaporPdf(row: Scored, peers: ReportRow[], showRanking: boo
         <Text style={s.h1}>Rapor Penilaian Perpustakaan</Text>
         <Text>{row.libraryName}</Text>
         <Text style={s.muted}>
-          NPP {row.npp} · {row.typeName} · Kec. {row.districtName} · {row.periodName}
+          {row.npp ? `NPP ${row.npp} · ` : ""}{row.typeName} · Kec. {row.districtName} · {row.periodName}
         </Text>
         <View style={{ flexDirection: "row", gap: 24, marginTop: 12, alignItems: "flex-end" }}>
           <View>
-            <Text style={s.muted}>Indeks</Text>
+            <Text style={s.muted}>Indeks Dasar</Text>
             <Text style={s.big}>{fmt2.format(row.score.indexScore)}</Text>
           </View>
+          {row.score.finalScore != null && (
+            <View>
+              <Text style={s.muted}>Indeks Final</Text>
+              <Text style={{ fontSize: 14 }}>{fmt2.format(row.score.finalScore)}</Text>
+            </View>
+          )}
           <View>
             <Text style={s.muted}>Kategori</Text>
             <Text style={{ fontSize: 14 }}>{row.score.categoryName ?? "–"}</Text>
@@ -179,7 +185,7 @@ export function renderRaporPdf(row: Scored, peers: ReportRow[], showRanking: boo
             return [info.name, info.level === "DIMENSION" ? "Dimensi" : "Subdimensi", fmt3.format(row.score.nodes[code] ?? 0), m === undefined ? "–" : fmt3.format(m)];
           })}
         />
-        <Text style={[s.muted, { marginTop: 16 }]}>Skema skor versi {row.score.schemeVersion}. Dicetak {formatWib(new Date())}.</Text>
+        <Text style={[s.muted, { marginTop: 16 }]}>Nilai dari hasil penilaian pusat (IPLM), bersifat final; kategori kelulusan ditentukan oleh Indeks Dasar. Dicetak {formatWib(new Date())}.</Text>
         {identity.signerName && (
           <View style={{ marginTop: 32, alignSelf: "flex-end", alignItems: "center" }}>
             <Text>{identity.signerTitle}</Text>

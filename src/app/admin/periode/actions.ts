@@ -10,7 +10,6 @@ import { formatWib } from "@/lib/date";
 import { effectiveClosesAt, MANUAL_TRANSITIONS, PERIOD_STATUS } from "@/lib/period";
 import { copyPeriodSchema, extensionSchema, periodSchema } from "@/lib/validation/period";
 import { copyQuestionnaireToPeriod } from "@/lib/questionnaireCopy";
-import { copyScheme } from "@/lib/scoringData";
 import { createDefaultSchedules } from "@/lib/reminders";
 
 export type PeriodFormState = { error?: string; fieldErrors?: Record<string, string[]>; values?: Record<string, string> };
@@ -146,7 +145,7 @@ export async function addExtensionAction(formData: FormData) {
 
 /**
  * FR-02.06: salin periode → DRAFT baru dengan tanggal baru, pengaturan yang sama,
- * kuesioner (bagian/soal/opsi/logika tampil/aturan) dan skema skor ACTIVE sebagai Draf.
+ * kuesioner (bagian/soal/opsi/logika tampil/aturan) sebagai Draf.
  * Jawaban & skor tidak ikut.
  */
 export async function copyPeriodAction(formData: FormData) {
@@ -166,7 +165,6 @@ export async function copyPeriodAction(formData: FormData) {
   const source = await prisma.surveyPeriod.findFirst({ where: { id: sourceId.data, deletedAt: null } });
   if (!source) backTo("/admin/periode", { error: "Periode tidak ditemukan" });
 
-  const activeScheme = await prisma.scoringScheme.findFirst({ where: { periodId: source.id, status: "ACTIVE", deletedAt: null } });
   const { copy, questionnaire } = await runAsUser(user, () =>
     withDb(async (tx) => {
       const copy = await tx.surveyPeriod.create({
@@ -182,7 +180,6 @@ export async function copyPeriodAction(formData: FormData) {
         },
       });
       const questionnaire = await copyQuestionnaireToPeriod(tx, source.id, copy.id, user.id);
-      if (activeScheme) await copyScheme(tx, activeScheme.id, { periodId: copy.id, name: activeScheme.name, version: 1 }, user.id);
       const schedules = await tx.reminderSchedule.findMany({ where: { periodId: source.id, deletedAt: null } });
       if (schedules.length) {
         await tx.reminderSchedule.createMany({
@@ -192,9 +189,8 @@ export async function copyPeriodAction(formData: FormData) {
       return { copy, questionnaire };
     }),
   );
-  const parts = [questionnaire && "kuesioner", activeScheme && "skema skor"].filter(Boolean).join(" dan ");
   backTo(`/admin/periode/${copy.id}`, {
-    ok: `Periode ${copy.name} dibuat sebagai salinan ${source.name} (Draf)${parts ? `, termasuk ${parts} (Draf)` : ""}`,
+    ok: `Periode ${copy.name} dibuat sebagai salinan ${source.name} (Draf)${questionnaire ? ", termasuk kuesioner (Draf)" : ""}`,
   });
 }
 

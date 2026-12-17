@@ -11,7 +11,7 @@ import { ActionIcon } from "@/components/action-icon";
 const fmt2 = new Intl.NumberFormat("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmt3 = new Intl.NumberFormat("id-ID", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 
-/** PRD §5.11 Skor Saya: FR-12.01 tunggu publikasi, FR-12.02 rincian + pembanding, FR-12.03 ranking opsional, FR-12.04 rapor, FR-12.05 riwayat. */
+/** PRD §5.11 Skor Saya (nilai dari penilaian pusat, Tahap 22): FR-12.01 tunggu publikasi, FR-12.02 rincian + pembanding, FR-12.03 ranking opsional, FR-12.04 rapor, FR-12.05 riwayat. */
 export default async function SkorSayaPage({ searchParams }: { searchParams: Promise<{ periode?: string }> }) {
   const user = await requireRole(["PARTICIPANT"]);
   const institutionId = user.institutionId!;
@@ -22,7 +22,7 @@ export default async function SkorSayaPage({ searchParams }: { searchParams: Pro
     include: { period: true, submissionScores: { where: { isCurrent: true }, select: { indexScore: true, category: { select: { name: true } } } } },
     orderBy: { period: { opensAt: "desc" } },
   });
-  if (submissions.length === 0) return <p className="text-sm text-muted-foreground">Belum ada survei yang Anda kirim.</p>;
+  if (submissions.length === 0) return <p className="text-sm text-muted-foreground">Belum ada nilai penilaian pusat untuk lembaga Anda.</p>;
   const current = submissions.find((s) => s.periodId === periode) ?? submissions[0];
   const published = scoresPublished(current.period);
 
@@ -43,16 +43,24 @@ export default async function SkorSayaPage({ searchParams }: { searchParams: Pro
           Penilaian sedang diproses. Skor akan tampil di sini setelah diumumkan panitia.
         </p>
       ) : !score ? (
-        <p className="rounded-md border p-4">Kiriman Anda tidak masuk penilaian resmi periode ini.</p>
+        <p className="rounded-md border p-4">Belum ada nilai penilaian pusat untuk lembaga Anda pada periode ini.</p>
       ) : (
         <>
           <section className="flex flex-wrap items-end gap-8">
             <div>
-              <p className="text-sm text-muted-foreground">Indeks</p>
+              <p className="text-sm text-muted-foreground">Indeks Dasar</p>
               <p className="text-4xl font-semibold" data-testid="my-index">
                 {fmt2.format(score.indexScore)}
               </p>
             </div>
+            {score.finalScore != null && (
+              <div>
+                <p className="text-sm text-muted-foreground">Indeks Final</p>
+                <p className="text-2xl font-semibold" data-testid="my-final-index">
+                  {fmt2.format(score.finalScore)}
+                </p>
+              </div>
+            )}
             <div>
               <p className="text-sm text-muted-foreground">Kategori</p>
               <p className="inline-flex items-center gap-2 text-lg">
@@ -73,6 +81,10 @@ export default async function SkorSayaPage({ searchParams }: { searchParams: Pro
               Unduh rapor PDF
             </a>
           </section>
+
+          <p className="text-sm text-muted-foreground">
+            Nilai berasal dari hasil penilaian pusat (Indeks Pembangunan Literasi Masyarakat) dan bersifat final. Kategori kelulusan ditentukan oleh Indeks Dasar. Hubungi panitia bila ada pertanyaan.
+          </p>
 
           <section className="grid gap-6 md:grid-cols-2">
             <table className="w-full text-sm">
@@ -117,7 +129,7 @@ export default async function SkorSayaPage({ searchParams }: { searchParams: Pro
                 <Link href={`/portal/skor-saya?periode=${s.periodId}`} className="underline">
                   {s.period.name}
                 </Link>{" "}
-                — {sc ? `${fmt2.format(Number(sc.indexScore))}${sc.category ? ` (${sc.category.name})` : ""}` : "belum diumumkan"}
+                — {sc ? `${fmt2.format(Number(sc.indexScore))}${sc.category ? ` (${sc.category.name})` : ""}` : scoresPublished(s.period) ? "tidak ada nilai" : "belum diumumkan"}
               </li>
             );
           })}

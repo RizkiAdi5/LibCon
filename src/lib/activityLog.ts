@@ -15,7 +15,7 @@ export const ACTIVITY_LABEL: Record<ActivityType, string> = {
   RESEND_ACTIVATION: "Kirim ulang aktivasi",
   SEND_BULK_REMINDER: "Reminder massal",
   PUBLISH_SCORES: "Publikasi skor",
-  RUN_SCORING: "Hitung skor",
+  RUN_SCORING: "Input/impor nilai skor",
   IMPERSONATE_VIEW: "Lihat sebagai peserta",
   UNAUTHORIZED_ACCESS: "Percobaan akses tanpa izin",
 };

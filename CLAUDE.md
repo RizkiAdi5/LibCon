@@ -136,16 +136,19 @@ Karena 98 FK `*_by → users.id` (dan semua trigger/CHECK/partial-index Tahap 3)
 - `next.config.ts` `devIndicators: false` — indikator "N" mode dev menutupi checkbox pojok kiri bawah. Playwright `actionTimeout: 30_000` supaya aksi macet gagal dengan pesan langkah, bukan timeout tes.
 - Fixture `setup-open-survey` memasang SATU jadwal H-1 untuk Draf saja (jadwal default menyasar Belum Mengisi = ratusan lembaga uji lain di DB lokal).
 
-## Mesin skoring (Tahap 13, sudah diimplementasi & diuji)
+## Skor statis dari penilaian pusat (Tahap 22, permintaan user 2026-12-17 — menggantikan mesin skoring Tahap 13)
 
-- Tidak ada migrasi. Mesin murni `src/lib/formula/scoring.ts` (`validateScheme`, `computeScores`, `normalize`, `rankBy`, `pickCategory`) — SATU-SATUNYA tempat skor dihitung. Rumus memakai whitelist mathjs yang sama dengan validasi (`analyzeExpression(..., FORMULA_FUNCTIONS)` + `evaluateNumber`); `MIN/MAX/IF/SUM/AVG/ROUND` gaya PRD dinormalisasi ke mathjs (`AVG`→`mean`, `IF`→`ifelse`).
-- **Keputusan (tanpa juknis Q2):** jawaban kosong / bagi nol → nilai indikator 0 (rincian mencatat "tidak ada data"); min-max saat semua sama → 1; tabel ambang [min, max), baris terakhir boleh tanpa batas atas; OPTION_SCORE = rumus satu kode soal pilihan, pilihan ganda dijumlah; ranking kompetisi (1,1,3); indeks = normalized akar × `scale`, dibulatkan 2 desimal (AC: 0,865/0,858 → 86,01).
-- **Q2 dijawab sebagian (user, 2026-11-13, penjelasan Perpusnas):** rumus pasti IPLM tidak diberikan; datanya "dirapikan" dengan **transformasi Yeo-Johnson** lalu dinormalisasi. Ditambahkan normalisasi `YEO_JOHNSON` (enum DB lewat migrasi SQL murni `20261113010000_normalization_yeo_johnson`, tidak ada di ERD): λ diestimasi MLE per indikator atas populasi peserta (golden-section [−5, 5], cocok dengan `scipy.stats.yeojohnson` hingga 4 desimal — diuji), lalu min-max 0–1 (`populationOf`/`yeoJohnson`/`yeoJohnsonLambda` di `scoring.ts`). Pilihan indikator & bobot tetap disusun admin.
-- **Preset = aturan default gaya IPLM, bisa diubah admin** (permintaan user 2026-11-13; `createPresetScheme` + `src/lib/formula/iplmPreset.ts`): Indeks Dasar ← Kepatuhan 0,30 / Kinerja 0,70; Kepatuhan ← Koleksi/SDM 0,5/0,5; Kinerja ← Pelayanan/Pengelolaan 0,5/0,5 — **dibuktikan dari `docs/data-contoh-iplm.xlsx`** (13 baris, selisih ≤ pembulatan; regresi bebas 0,301/0,699). Subdimensi = AVERAGE indikator; indikator = kolom IPLM `j_*`/`tambah_*` per subdimensi (pengelompokan mengikuti urutan kolom file contoh — ASUMSI, bukan dari Perpusnas), formula = kode soal, normalisasi `YEO_JOHNSON`; hanya dibuat untuk kode soal IPLM bertipe angka yang ada di kuesioner periode. Subdimensi tanpa soal cocok tetap kosong → skema belum bisa diaktifkan. Kategori dari `passing_score` periode. Kuesioner uji e2e tidak memakai kode IPLM, jadi jalur indikator default diverifikasi lewat skrip transaksi-rollback (26 indikator, 32 edge) + unit `iplmPreset.test.ts`.
-- Skema DRAFT saja yang bisa diubah; ACTIVE/ARCHIVED terkunci → ubah lewat "versi baru" (`copyScheme`). Aktivasi mengarsipkan ACTIVE lain di periode & mengisi `score_node_variables`. Salin periode ikut menyalin skema ACTIVE (shortcut Tahap 9 sudah ditutup).
-- Hitung resmi (`runOfficialScoring`, `src/lib/scoringRun.ts`): hanya skema ACTIVE, hanya kiriman VERIFIED (BR-13); `is_current` lama dimatikan untuk SEMUA kiriman periode lalu skor baru dibuat (kiriman yang batal diverifikasi tidak lagi punya skor berlaku). Uji rumus tidak menyimpan apa pun (tidak membuat `score_runs` TEST).
-- Publikasi: `survey_periods.scores_published_*`; tarik dengan alasan → `scores_unpublished_*`; status publikasi = `scoresPublished()` (`submissionReview.ts`). Halaman "Skor Saya" peserta (PRD §5.11) **belum dibuat**.
-- e2e skoring ada di `survei.spec.ts` (serial, butuh periode OPEN) — jangan buat spec terpisah yang juga membuat periode OPEN.
+- **Tidak ada rumus skor di LibCon lagi.** Mesin graf node (`src/lib/formula/`, mathjs/Yeo-Johnson/preset, editor skema, uji & hitung resmi) DIHAPUS. Admin mengimpor nilai jadi dari penilaian pusat (format IPLM): `sub_koleksi/sub_sdm/sub_pelayanan/sub_pengelolaan/dim_kepatuhan/dim_kinerja` (0–1), `Indeks_Dasar_0_100` (= skor utama `index_score`, dasar kategori & peringkat), `Indeks_Final_0_100` (opsional 0–100, **hanya ditampilkan** di admin, Skor Saya, rapor & ekspor; kelulusan/kategori & peringkat SELALU dari Indeks Dasar — keputusan user 2026-12-17). Menyimpang dari PRD FR-09.01–09.07/09.09 (perlu diperbarui di PRD).
+- **Tidak ada migrasi**: tabel skoring ERD tetap dipakai sebagai wadah. `ensureStaticScheme()` (`src/lib/scoringData.ts`) = satu skema ACTIVE per periode berisi node tetap tanpa rumus (skema ACTIVE lama dipakai ulang, node yang kurang ditambahkan; kategori Lolos/Belum dibuat dari `passing_score` periode bila belum ada). `saveStaticScores()` = satu `score_runs` OFFICIAL per input/impor, `is_current` lama dimatikan, detail per node di `normalized_value`, lalu `rerankPeriod` (UPDATE ... FROM VALUES, satu query). Query dibatch — impor ratusan baris harus muat di timeout `withDb()`.
+- Lembaga tanpa baris kiriman di periode itu dibuatkan kiriman `NOT_SUBMITTED` (skor pusat tidak bergantung pengisian di LibCon). Tidak ada syarat VERIFIED (BR-13 tidak berlaku untuk skor pusat).
+- **Impor = format file pusat persis** (`data awal IPLM 2025.xlsx`, revisi user 2026-12-17): `PUSAT_COLUMNS` = "No" + 57 `IPLM_COLUMNS`; header harus sama persis (nama & urutan), **satu baris/kolom salah = seluruh impor gagal** (pesan per baris). Template `/admin/skoring/template` = header saja, tidak bergantung periode/DB. Semua kolom baris disimpan di **`submission_scores.source_row jsonb`** (migrasi `20261217140235_submission_score_source_row`, `--create-only`, 103 DROP `*_by_fkey` + region FK dihapus manual); ekspor IPLM memakai `source_row` bila jawaban kuesioner LibCon untuk kolom itu kosong.
+- **Dua langkah, tidak langsung masuk**: `previewImportAction` (cek file, usulan lembaga) → admin meninjau & menetapkan lembaga LibCon per baris (datalist, atau "Lewati baris ini") → `confirmImportAction` (server menilai ulang semua baris dari payload, cek lembaga aktif & tidak dobel). Usulan = NPSN (bukan kosong/0) lalu nama lembaga/perpustakaan persis (huruf besar & spasi diabaikan); **NPP pusat tidak dipakai** — di data pusat NPP tidak unik (61710313 dipakai 13 sekolah, 58 baris = 0).
+- **Periode tidak dipilih admin** — hanya penanda kapan data diinput (keputusan user): `currentScorePeriod()` = periode OPEN, lalu non-arsip terbaru, lalu terbaru.
+- Pure `src/lib/staticScore.ts`: `checkPusatHeader`, `parsePusatRow` (kolom j_*/tambah_* angka ≥ 0, No/npsn/npp/kontak_wa digit, skor wajib & dalam rentang, kolom skor dinormalisasi jadi angka), `suggestInstitution`, `duplicateAssignments`, `parseStaticScore`, `parseScoreNumber`, `rankBy`, `pickCategory`. Diverifikasi ke file pusat asli: header cocok, 142/142 baris valid.
+- **Nilai pusat final, tidak bisa diubah** (user 2026-12-17): tidak ada input/ubah manual; `confirmImportAction` menolak lembaga yang sudah punya nilai PUSAT berlaku (`source_row` terisi) di periode itu — skor sisa mesin rumus lama boleh ditimpa data pusat, tinjauan menandainya & melewatinya, lembaga itu tidak muncul di pilihan.
+- `/admin/skoring` (Admin & Super Admin): impor, tabel nilai berlaku + peringkat, riwayat. Portal Skor Saya & rapor PDF menampilkan Indeks Dasar + Indeks Final dengan keterangan nilai dari penilaian pusat (final). Publikasi/tarik publikasi tetap Super Admin. Tercatat `activity_logs` RUN_SCORING.
+- Salin periode tidak lagi menyalin skema skor.
+- e2e skoring di `survei.spec.ts` (serial). Fixture `setup-open-survey` menolak bila ada periode OPEN non-uji — DB lokal punya "IPLM 2025 (data awal)" OPEN: tutup sementara sebelum e2e global, buka lagi sesudahnya.
 
 ## Validasi & revisi (Tahap 12, sudah diimplementasi & diuji)
 
@@ -206,7 +209,7 @@ Karena 98 FK `*_by → users.id` (dan semua trigger/CHECK/partial-index Tahap 3)
 - React Hook Form + Zod (skema sama di klien & server)
 - PostgreSQL + Prisma; migrasi SQL tambahan untuk trigger, RLS, partisi log
 - Auth custom: sesi di DB, password argon2id, token hash SHA-256 (tidak ada auth pihak ketiga)
-- Evaluasi rumus: mathjs dengan scope terbatas — **tidak pernah `eval`**
+- Evaluasi ekspresi aturan validasi/logika tampil: mathjs dengan scope terbatas — **tidak pernah `eval`** (skor tidak lagi dihitung dengan rumus, lihat Tahap 22)
 - Email: Resend + React Email
 - Deploy: Vercel; Vercel Cron untuk reminder & transisi status periode
 - Testing: Vitest (unit), Playwright (e2e)
@@ -250,7 +253,6 @@ libcon/
       auth/             # session, password policy, token
       db/               # prisma client, extension *_by, SET LOCAL app.*
       validation/       # skema Zod bersama, mesin aturan validasi soal
-      formula/          # parser rumus aman (mathjs scope terbatas), evaluator graf node
       email/            # kirim email, render template
       rbac.ts           # helper cek peran + kepemilikan lembaga
     components/

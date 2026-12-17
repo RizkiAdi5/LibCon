@@ -39,6 +39,10 @@ export type ReportRow = {
     rankInType: number | null;
     rankInDistrict: number | null;
     schemeVersion: number;
+    /** Indeks_Final_0_100 dari pusat — hanya ditampilkan; kategori & peringkat dari indexScore (Indeks Dasar) */
+    finalScore?: number | null;
+    /** salinan baris file penilaian pusat (impor), bila ada */
+    source?: Record<string, unknown> | null;
     /** nilai ternormalisasi per kode node dimensi/subdimensi (mis. sub_koleksi, dim_kinerja) */
     nodes: Record<string, number>;
     nodeInfo?: Record<string, { name: string; level: string }>;
@@ -180,7 +184,8 @@ const round3 = (v: number | undefined) => (v === undefined ? null : Math.round(v
 /** Satu baris ekspor IPLM. Kolom j_* / tambah_* diambil dari jawaban soal yang kodenya sama. */
 export function iplmRow(r: ReportRow, identity: { provinsi: string; kewNorm: string }): Record<(typeof IPLM_COLUMNS)[number], unknown> {
   const type = IPLM_TYPE[r.typeCode];
-  const row = Object.fromEntries(IPLM_COLUMNS.map((c) => [c, (r.answers[c] as unknown) ?? null])) as Record<(typeof IPLM_COLUMNS)[number], unknown>;
+  // jawaban kuesioner LibCon dulu, lalu data dari file pusat yang diimpor
+  const row = Object.fromEntries(IPLM_COLUMNS.map((c) => [c, (r.answers[c] as unknown) ?? r.score?.source?.[c] ?? null])) as Record<(typeof IPLM_COLUMNS)[number], unknown>;
   return {
     ...row,
     Provinsi: identity.provinsi,
@@ -196,7 +201,7 @@ export function iplmRow(r: ReportRow, identity: { provinsi: string; kewNorm: str
     dim_kepatuhan: round3(r.score?.nodes.dim_kepatuhan),
     dim_kinerja: round3(r.score?.nodes.dim_kinerja),
     Indeks_Dasar_0_100: r.score?.indexScore ?? null,
-    Indeks_Final_0_100: null, // PRD §12 Q3: arti kolom belum diketahui
+    Indeks_Final_0_100: r.score?.finalScore ?? null,
     npsn: r.npsn,
     npp: r.npp,
     nm_pengisi: r.submitterName ?? r.picName,

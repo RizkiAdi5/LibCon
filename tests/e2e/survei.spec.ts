@@ -2,6 +2,7 @@ import "dotenv/config"; // CRON_SECRET untuk memanggil endpoint cron
 import { test, expect, type Browser, type Page } from "@playwright/test";
 import ExcelJS from "exceljs";
 import { IPLM_COLUMNS } from "../../src/lib/report";
+import { PUSAT_COLUMNS } from "../../src/lib/staticScore";
 
 const TEST_PASSWORD = "KataSandiKuat!2026";
 
@@ -254,97 +255,95 @@ async function fillAndSubmit(page: Page, v: { judul: string; eksemplar: string; 
 
 const flash = (page: Page) => page.locator('p[role="status"]');
 
-async function addNode(page: Page, n: { level: string; code: string; name: string; formula: string; normalization: string; target?: string }) {
-  const form = page.locator("section", { has: page.getByRole("heading", { name: "Tambah node" }) });
-  await form.getByLabel("Level").selectOption(n.level);
-  await form.getByLabel("Kode node").fill(n.code);
-  await form.getByLabel("Nama node").fill(n.name);
-  await form.getByLabel("Rumus node baru").fill(n.formula);
-  await form.getByLabel("Normalisasi").selectOption(n.normalization);
-  if (n.target) await form.getByLabel("Target (rasio terhadap target)").fill(n.target);
-  await form.getByRole("button", { name: "Tambah node" }).click();
-  await expect(flash(page)).toContainText(`Node ${n.code} disimpan`);
+const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+/** File format pusat: header dari template yang diunduh + baris data (kolom lain kosong). */
+async function pusatFile(header: string[], rows: Record<string, string | number>[]) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Sheet1");
+  ws.addRow(header);
+  rows.forEach((r, i) => ws.addRow(header.map((c) => (c === "No" ? i + 1 : r[c] ?? null))));
+  return { name: "data-pusat.xlsx", mimeType: XLSX_MIME, buffer: Buffer.from(await wb.xlsx.writeBuffer()) };
 }
 
-async function connect(page: Page, parentCode: string, parentName: string, childLabel: string, weight: string) {
-  const card = page.getByTestId(`node-${parentCode}`);
-  await page.waitForLoadState("networkidle"); // buka <details> sebelum hidrasi → submit bisa hilang
-  await card.getByText("Tambah anak", { exact: true }).click();
-  await card.getByLabel(`Anak baru untuk ${parentName}`, { exact: true }).selectOption({ label: childLabel });
-  await card.getByLabel(`Bobot anak baru untuk ${parentName}`).fill(weight);
-  await card.getByRole("button", { name: "Hubungkan" }).click();
-  await expect(flash(page)).toContainText("Bobot disimpan");
+async function checkFile(admin: Page, file: Awaited<ReturnType<typeof pusatFile>>) {
+  await admin.waitForLoadState("networkidle");
+  await admin.getByLabel("File data pusat (.xlsx)").setInputFiles(file);
+  await admin.getByRole("button", { name: "Periksa file" }).click();
 }
 
-async function setWeight(page: Page, label: string, weight: string) {
-  await page.getByLabel(label).fill(weight);
-  await page.getByLabel(label).press("Enter");
-  await expect(flash(page)).toContainText("Bobot disimpan");
-}
+const IPLM_VALUES = { sub_koleksi: 0.613, sub_sdm: 0.872, sub_pelayanan: 0.663, sub_pengelolaan: 0.71, dim_kepatuhan: 0.742, dim_kinerja: 0.686 };
 
-test("skoring: preset 30/70 → validasi bobot → aktifkan → uji → hitung resmi + ranking → publikasi → versi baru & hitung ulang [FR-09.01-09.11, AC M09]", async ({ page, browser }) => {
-  const { username: a, periodName } = await fixture(page, { action: "setup-open-survey", password: TEST_PASSWORD });
+test("skoring statis: template pusat → impor (baris salah = gagal semua) → tinjau & cocokkan lembaga → simpan → tidak bisa diubah → publikasi [FR-09.08, FR-09.11]", async ({ page, browser }) => {
+  const { username: a } = await fixture(page, { action: "setup-open-survey", password: TEST_PASSWORD });
   await login(page, a);
   await fillAndSubmit(page, { judul: "3914", eksemplar: "8000", siswa: "120" });
   const other = await freshPage(browser);
   const { username: b } = await fixture(other, { action: "create-active-participant", password: TEST_PASSWORD });
   await login(other, b);
   await fillAndSubmit(other, { judul: "1000", eksemplar: "2000", siswa: "400" });
-  await fixture(page, { action: "force-verify", username: a });
-  await fixture(page, { action: "force-verify", username: b });
+  const nameA = `SD Survei ${a.slice(1)}`;
+  const nameB = `SD E2E ${b.slice(4)}`;
 
   const admin = await freshPage(browser);
   await loginSuperAdmin(admin);
   await admin.goto("/admin/skoring");
-  await admin.getByRole("button", { name: `Buat skema baru (preset 30/70) untuk ${periodName}` }).click();
-  await expect(flash(admin)).toContainText("Skema dibuat dari preset 30/70");
-  const problems = admin.getByTestId("scheme-problems");
-  // default gaya IPLM: Kepatuhan ← Koleksi/SDM, Kinerja ← Pelayanan/Pengelolaan; kuesioner uji tanpa kode IPLM → subdimensi kosong
-  await expect(problems).toContainText("Koleksi belum punya node anak.");
-  await expect(problems).not.toContainText("Kepatuhan belum punya node anak.");
+  await expect(admin.getByRole("heading", { name: "Nilai yang berlaku (0)" })).toBeVisible();
 
-  // indikator: rasio eksemplar per siswa (target 10) & jumlah judul (min-max antar peserta)
-  await addNode(admin, { level: "INDICATOR", code: "i_rasio", name: "Rasio eksemplar per siswa", formula: "j_eksemplar / j_siswa", normalization: "TARGET_RATIO", target: "10" });
-  await addNode(admin, { level: "INDICATOR", code: "i_judul", name: "Jumlah judul", formula: "j_judul", normalization: "MIN_MAX" });
-  await connect(admin, "dim_kepatuhan", "Kepatuhan", "Indikator: Rasio eksemplar per siswa", "100");
-  await connect(admin, "dim_kinerja", "Kinerja", "Indikator: Jumlah judul", "100");
-  for (const code of ["sub_koleksi", "sub_sdm", "sub_pelayanan", "sub_pengelolaan"]) {
-    const card = admin.getByTestId(`node-${code}`);
-    await card.getByTitle("Hapus node", { exact: true }).click();
-    await card.getByRole("button", { name: `Ya, hapus ${code}` }).click();
-    await expect(flash(admin)).toContainText("Node dihapus");
-  }
+  // template = header persis file pusat (58 kolom), tidak bergantung periode
+  const [download] = await Promise.all([admin.waitForEvent("download"), admin.getByRole("link", { name: "Unduh template pusat" }).click()]);
+  const template = new ExcelJS.Workbook();
+  await template.xlsx.readFile((await download.path())!);
+  const header = (template.worksheets[0].getRow(1).values as unknown[]).slice(1).map(String);
+  expect(header).toEqual([...PUSAT_COLUMNS]);
+  expect(template.worksheets[0].rowCount).toBe(1);
 
-  // AC M09: bobot Kinerja 60% → ditolak dengan pesan total bobot
-  await setWeight(admin, "Bobot Kinerja di Indeks Dasar", "60");
-  await expect(problems).toContainText("Total bobot Indeks Dasar 90%, harus 100%");
-  await expect(admin.getByText("Aktifkan skema", { exact: true })).toHaveCount(0);
-  await setWeight(admin, "Bobot Kinerja di Indeks Dasar", "70");
-  await expect(problems).toContainText("Skema lolos validasi");
-  await admin.getByTitle("Aktifkan skema", { exact: true }).click();
-  await admin.getByRole("button", { name: "Ya, aktifkan" }).click();
-  await expect(flash(admin)).toContainText("Skema aktif");
-  const schemeV1 = admin.url().split("?")[0];
+  const rowOf = (name: string, extra: Record<string, string | number>) => ({ nm_instansi_lembaga: name, nm_perpustakaan: `Perpus ${name}`, npp: 61710313, npsn: 0, j_siswa: 120, j_karyawan: 7, data_dukung: "https://drive.google.com/x", ...IPLM_VALUES, ...extra });
 
-  // FR-09.07: uji rumus — A: rasio 66,7 → 1; judul tertinggi → 1 ⇒ 100
-  await admin.getByRole("link", { name: "Uji & hitung skor" }).click();
-  const optionA = await admin.locator("#uji option", { hasText: "Perpus Survei" }).getAttribute("value");
-  await admin.getByLabel("Kiriman").selectOption(optionA!);
-  await admin.getByRole("button", { name: "Uji" }).click();
-  await expect(admin.getByTestId("test-result")).toContainText("Indeks: 100,00");
-  await expect(admin.getByTestId("official-scores")).toHaveCount(0); // uji tidak menyimpan skor resmi
+  // header salah → gagal
+  await checkFile(admin, await pusatFile(header.slice(1), [rowOf(nameA, { Indeks_Dasar_0_100: 85 })]));
+  await expect(admin.getByTestId("import-problems")).toContainText("Header tidak sesuai template pusat: Jumlah kolom 57");
 
-  // FR-09.08: hitung resmi — B: rasio 5 → 0,5; judul terendah → 0 ⇒ 0,3 × 0,5 × 100 = 15
-  await admin.waitForLoadState("networkidle"); // buka <details> sebelum hidrasi → submit server action bisa hilang
-  await admin.getByTitle("Hitung resmi", { exact: true }).click();
-  await admin.getByRole("button", { name: "Ya, hitung resmi" }).click();
-  await expect(flash(admin)).toContainText("Hitung resmi selesai: 2 kiriman");
+  // satu baris salah → seluruh impor gagal, tidak ada tinjauan
+  await checkFile(admin, await pusatFile(header, [rowOf(nameA, { Indeks_Dasar_0_100: 85 }), rowOf(nameB, { sub_sdm: 2, Indeks_Dasar_0_100: 40 })]));
+  await expect(admin.getByTestId("import-problems")).toContainText("Baris 3: SDM harus 0–1");
+  await expect(admin.getByTestId("import-review")).toHaveCount(0);
+
+  // file benar → tinjau: A & B diusulkan dari nama, baris tak dikenal wajib dipilih/dilewati
+  await checkFile(
+    admin,
+    await pusatFile(header, [
+      rowOf(nameA, { Indeks_Dasar_0_100: 85, Indeks_Final_0_100: 34.85 }),
+      rowOf(nameB, { sub_sdm: "0,5", Indeks_Dasar_0_100: 40 }),
+      rowOf("Sekolah Tidak Ada Di LibCon", { Indeks_Dasar_0_100: 50 }),
+    ]),
+  );
+  const review = admin.getByTestId("import-review");
+  await expect(review.getByLabel("Lembaga LibCon untuk baris 2")).toHaveValue(new RegExp(nameA));
+  await expect(review.getByLabel("Lembaga LibCon untuk baris 3")).toHaveValue(new RegExp(nameB));
+  await expect(review.getByLabel("Lembaga LibCon untuk baris 4")).toHaveValue("");
+  await expect(admin.getByRole("button", { name: "Simpan data pusat" })).toBeDisabled();
+  await review.getByLabel("Lembaga LibCon untuk baris 4").fill("— Lewati baris ini —");
+  await admin.getByRole("button", { name: "Simpan data pusat" }).click();
+  await expect(flash(admin)).toContainText("2 baris data pusat disimpan. 1 baris dilewati.");
+  await admin.reload();
   const scores = admin.getByTestId("official-scores");
-  await expect(scores.getByRole("row", { name: /Perpus Survei/ })).toContainText("100,00");
-  await expect(scores.getByRole("row", { name: /Perpus Survei/ })).toContainText("Lolos Nasional");
-  await expect(scores.getByRole("row", { name: /Perpus E2E/ })).toContainText("15,00");
-  await expect(scores.getByRole("row", { name: /Perpus E2E/ })).toContainText("Belum Lolos");
-  await expect(scores.getByRole("row", { name: /Perpus E2E/ }).getByRole("cell").first()).toHaveText("2");
+  const rowA = scores.locator("tr", { hasText: "Perpus Survei" });
+  const rowB = scores.locator("tr", { hasText: "Perpus E2E" });
+  await expect(rowA).toContainText("85,00");
+  await expect(rowA).toContainText("34,85"); // Indeks Final ditampilkan
+  await expect(rowA).toContainText("Lolos Nasional");
+  await expect(rowB).toContainText("40,00");
+  await expect(rowB).toContainText("Belum Lolos");
+  await expect(rowB.getByRole("cell").first()).toHaveText("2");
+
+  // nilai pusat final: tidak ada ubah manual, impor ulang lembaga yang sama ditolak
+  await expect(scores.getByRole("link", { name: "Ubah nilai" })).toHaveCount(0);
+  await checkFile(admin, await pusatFile(header, [rowOf(nameA, { Indeks_Dasar_0_100: 10 })]));
+  await expect(review.getByLabel("Lembaga LibCon untuk baris 2")).toHaveValue("— Lewati baris ini —");
+  await expect(review).toContainText("sudah punya nilai pusat (tidak bisa diubah)");
+  await admin.reload();
+  await expect(rowA).toContainText("85,00");
 
   // FR-12.01: sebelum publikasi peserta hanya melihat "sedang diproses"
   await page.goto("/portal/skor-saya");
@@ -352,27 +351,10 @@ test("skoring: preset 30/70 → validasi bobot → aktifkan → uji → hitung r
   await expect(page.getByTestId("my-index")).toHaveCount(0);
 
   // FR-09.11: publikasi
+  await admin.waitForLoadState("networkidle");
   await admin.getByTitle("Publikasikan skor", { exact: true }).click();
   await admin.getByRole("button", { name: "Ya, publikasikan" }).click();
   await expect(flash(admin)).toContainText("dipublikasikan ke 2 lembaga");
-
-  // FR-09.09 + AC M09: rumus diubah lewat versi baru → hitung ulang; skor lama tetap di riwayat dengan versinya
-  await admin.goto(schemeV1);
-  await admin.getByRole("button", { name: "Buat versi baru (Draf)" }).click();
-  await expect(flash(admin)).toContainText("Skema versi 2 dibuat");
-  await setWeight(admin, "Bobot Kepatuhan di Indeks Dasar", "50");
-  await setWeight(admin, "Bobot Kinerja di Indeks Dasar", "50");
-  await admin.getByTitle("Aktifkan skema", { exact: true }).click();
-  await admin.getByRole("button", { name: "Ya, aktifkan" }).click();
-  await admin.getByRole("link", { name: "Uji & hitung skor" }).click();
-  await admin.waitForLoadState("networkidle");
-  await admin.getByTitle("Hitung resmi", { exact: true }).click();
-  await admin.getByRole("button", { name: "Ya, hitung resmi" }).click();
-  await expect(flash(admin)).toContainText("Hitung resmi selesai");
-  await expect(scores.getByRole("row", { name: /Perpus E2E/ })).toContainText("25,00"); // 0,5 × 0,5 × 100
-  await expect(scores.getByRole("row", { name: /Perpus E2E/ })).toContainText("v2");
-  await expect(admin.getByText(/v1 · Resmi · Selesai · 2 kiriman/)).toBeVisible();
-  await expect(admin.getByText(/v2 · Resmi · Selesai · 2 kiriman/)).toBeVisible();
 
   // M11: AC filter "jenis SD dan skor ≥ 70" → hanya kiriman SD dengan skor ≥ 70 (default periode = periode OPEN uji)
   await admin.goto("/admin/report");
@@ -384,18 +366,21 @@ test("skoring: preset 30/70 → validasi bobot → aktifkan → uji → hitung r
   await admin.waitForLoadState("networkidle"); // auto-submit filter butuh hidrasi halaman baru
   await admin.getByLabel("Rentang skor").selectOption("lolos");
   await expect(admin).toHaveURL(/skor=lolos/);
-  await expect(ranking.getByRole("row", { name: /Perpus Survei/ })).toContainText("100,00");
+  await expect(ranking.getByRole("row", { name: /Perpus Survei/ })).toContainText("85,00");
   await expect(ranking.getByRole("row", { name: /Perpus E2E/ })).toHaveCount(0);
 
   // FR-11.05 + AC M11: Excel kolom & urutan IPLM; FR-11.07 ekspor tercatat dengan jumlah baris
   const [xlsx] = await Promise.all([admin.waitForEvent("download"), admin.getByRole("link", { name: "Ekspor Excel (format IPLM)" }).click()]);
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.readFile((await xlsx.path())!);
-  const sheet = wb.getWorksheet("Data")!;
-  expect((sheet.getRow(1).values as unknown[]).slice(1)).toEqual([...IPLM_COLUMNS]);
-  expect(sheet.rowCount).toBe(2);
-  expect(sheet.getRow(2).getCell(IPLM_COLUMNS.indexOf("nm_perpustakaan") + 1).value).toMatch(/Perpus Survei/);
-  expect(sheet.getRow(2).getCell(IPLM_COLUMNS.indexOf("j_judul_koleksi_tercetak") + 1).value ?? null).toBeNull(); // kode soal uji bukan kode IPLM
+  const iplmWb = new ExcelJS.Workbook();
+  await iplmWb.xlsx.readFile((await xlsx.path())!);
+  const iplm = iplmWb.getWorksheet("Data")!;
+  expect((iplm.getRow(1).values as unknown[]).slice(1)).toEqual([...IPLM_COLUMNS]);
+  expect(iplm.rowCount).toBe(2);
+  expect(iplm.getRow(2).getCell(IPLM_COLUMNS.indexOf("nm_perpustakaan") + 1).value).toMatch(/Perpus Survei/);
+  expect(iplm.getRow(2).getCell(IPLM_COLUMNS.indexOf("sub_koleksi") + 1).value).toBe(0.613);
+  expect(iplm.getRow(2).getCell(IPLM_COLUMNS.indexOf("Indeks_Final_0_100") + 1).value).toBe(34.85);
+  expect(iplm.getRow(2).getCell(IPLM_COLUMNS.indexOf("j_judul_koleksi_tercetak") + 1).value ?? null).toBeNull(); // kode soal uji bukan kode IPLM
+  expect(iplm.getRow(2).getCell(IPLM_COLUMNS.indexOf("j_karyawan") + 1).value).toBe(7); // dari baris file pusat yang diimpor
   const exportLog = await fixture(page, { action: "latest-activity", activity: "EXPORT_REPORT" });
   expect(exportLog.metadata).toMatchObject({ kind: "excel-iplm", rowCount: 1, filter: { skor: "lolos" } });
   const [zip] = await Promise.all([admin.waitForEvent("download"), admin.getByRole("link", { name: "Rapor semua lembaga (ZIP)" }).click()]);
@@ -403,7 +388,8 @@ test("skoring: preset 30/70 → validasi bobot → aktifkan → uji → hitung r
 
   // FR-12.02/12.04: setelah publikasi peserta melihat indeks, kategori, rincian & bisa unduh rapor
   await page.goto("/portal/skor-saya");
-  await expect(page.getByTestId("my-index")).toHaveText("100,00");
+  await expect(page.getByTestId("my-index")).toHaveText("85,00");
+  await expect(page.getByTestId("my-final-index")).toHaveText("34,85");
   await expect(page.getByText("Lolos Nasional").first()).toBeVisible();
   const [rapor] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Unduh rapor PDF" }).click()]);
   expect(rapor.suggestedFilename()).toMatch(/^rapor-.*\.pdf$/);
